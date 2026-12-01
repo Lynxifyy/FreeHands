@@ -54448,5 +54448,23 @@
     "tr": "Oturum açıldı. FreeHands Cloud artık arka uç olarak kullanılabilir.",
     "uk": "Вхід виконано. FreeHands Cloud тепер доступний як бекенд.",
     "id": "Berhasil masuk. FreeHands Cloud kini tersedia sebagai backend."
+  },
+  "SETTINGS$MCP_ERROR_BEARER_REQUIRED": {
+    "en": "API key is required.",
+    "ja": "APIキーは必須です。",
+    "zh-CN": "API 密钥为必填项。",
+    "zh-TW": "API 金鑰為必填項。",
+    "ko-KR": "API 키는 필수입니다.",
+    "no": "API-nøkkel er påkrevd.",
+    "ar": "مفتاح API مطلوب.",
+    "de": "API-Schlüssel ist erforderlich.",
+    "fr": "La clé API est requise.",
+    "it": "La chiave API è obbligatoria.",
+    "pt": "A chave de API é obrigatória.",
+    "es": "La clave de API es obligatoria.",
+    "ca": "La clau d'API és obligatòria.",
+    "tr": "API anahtarı gerekli.",
+    "uk": "Потрібен ключ API.",
+    "id": "Kunci API wajib diisi."
   }
 }

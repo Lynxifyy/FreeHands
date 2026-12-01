@@ -22,7 +22,7 @@ const MODEL_PREFIX = `${MODEL_COMMAND} `;
  */
 export const useModelInterceptor = (
   conversationId: string | null | undefined,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => boolean | void,
 ) => {
   const showProfiles = useModelStore((s) => s.show);
   const queryClient = useQueryClient();
@@ -36,8 +36,7 @@ export const useModelInterceptor = (
       const isModel =
         trimmed === MODEL_COMMAND || trimmed.startsWith(MODEL_PREFIX);
       if (!isModel) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
 
       const arg = trimmed.slice(MODEL_COMMAND.length).trim();
@@ -46,12 +45,12 @@ export const useModelInterceptor = (
         // Switch the running conversation when one is open; otherwise activate
         // the profile globally so the next conversation starts with it.
         switchAndLog(conversationId ?? null, arg);
-        return;
+        return true;
       }
 
       // Bare `/model` — list profiles inline. Needs a conversation to anchor
       // the entry to; swallow silently on the home page.
-      if (!conversationId) return;
+      if (!conversationId) return false;
 
       const anchorEventId = getLastRenderableEventId();
 
@@ -77,6 +76,7 @@ export const useModelInterceptor = (
             err instanceof Error && err.message ? err.message : fallback;
           displayErrorToast(messageText);
         });
+      return true;
     },
     [
       conversationId,

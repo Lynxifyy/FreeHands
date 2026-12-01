@@ -63,4 +63,44 @@ describe("redactMcpSecrets", () => {
 
     expect(redactMcpSecrets(text, server)).toBe(text);
   });
+
+  it("redacts the base64 form of basic-auth credentials", () => {
+    const server: MCPServerConfig = {
+      id: "shttp-basic",
+      type: "shttp",
+      url: "https://mcp.example.com/mcp",
+      auth: {
+        strategy: "basic",
+        username: "user",
+        password: "pass",
+      },
+    };
+    const encoded = btoa("user:pass");
+
+    const redacted = redactMcpSecrets(
+      `Authorization: Basic ${encoded}`,
+      server,
+    );
+
+    expect(redacted).not.toContain(encoded);
+  });
+
+  it("sorts secrets globally across servers before replacing", () => {
+    const short: MCPServerConfig = {
+      id: "stdio-short",
+      type: "stdio",
+      command: "npx",
+      env: { TOKEN: "abcd" },
+    };
+    const long: MCPServerConfig = {
+      id: "stdio-long",
+      type: "stdio",
+      command: "npx",
+      env: { TOKEN: "xabcdx" },
+    };
+
+    const redacted = redactMcpSecrets("xabcdx", short, long);
+
+    expect(redacted).toBe(REDACTED_MCP_SECRET_VALUE);
+  });
 });

@@ -28,6 +28,7 @@ import {
   isUploadAction,
 } from "./automation-setup";
 import { packBundle } from "./manifest-bundle";
+import { collectFields } from "./manifest-local-validation";
 import type {
   SetupEntry,
   SetupFormValue,
@@ -44,12 +45,26 @@ function isFileValue(value: SetupFormValue | undefined): value is File {
   return typeof File !== "undefined" && value instanceof File;
 }
 
+function uploadFieldName(
+  entry: SetupEntry,
+  selectedTrigger?: string | null,
+  selectedAction?: string | null,
+): string {
+  const fields = collectFields(entry.setup, selectedTrigger, selectedAction);
+  const match = Object.entries(fields).find(
+    ([, field]) => field.type === "tarball-upload",
+  );
+  return match?.[0] ?? "tarball";
+}
+
 function uploadCacheKey(
   entry: SetupEntry,
   values: SetupFormValues,
+  selectedTrigger?: string | null,
   selectedAction?: string | null,
 ): string {
-  const upload = values.tarball;
+  const upload =
+    values[uploadFieldName(entry, selectedTrigger, selectedAction)];
   const uploadIdentity = isFileValue(upload)
     ? {
         name: upload.name,
@@ -63,9 +78,13 @@ ${JSON.stringify({ ...values, tarball: uploadIdentity })}`;
 }
 
 async function uploadedTarballBytes(
+  entry: SetupEntry,
   values: SetupFormValues,
+  selectedTrigger?: string | null,
+  selectedAction?: string | null,
 ): Promise<Uint8Array> {
-  const upload = values.tarball;
+  const upload =
+    values[uploadFieldName(entry, selectedTrigger, selectedAction)];
   if (!isFileValue(upload)) {
     throw new Error("Choose a tarball before creating this automation.");
   }
@@ -127,12 +146,22 @@ export function useSetupAction() {
       // create against the path that came back. The payload built for the form
       // carries a stand-in path, which is replaced here with the real one.
       if (isBundleEntry(entry) || isUploadAction(entry, selectedAction)) {
-        const key = uploadCacheKey(entry, values, selectedAction);
+        const key = uploadCacheKey(
+          entry,
+          values,
+          selectedTrigger,
+          selectedAction,
+        );
         let tarballPath = uploadedRef.current?.path ?? null;
         if (uploadedRef.current?.key !== key || tarballPath === null) {
           const archive = isBundleEntry(entry)
             ? await packBundle(entry, values)
-            : await uploadedTarballBytes(values);
+            : await uploadedTarballBytes(
+                entry,
+                values,
+                selectedTrigger,
+                selectedAction,
+              );
           tarballPath = await AutomationService.uploadAutomationTarball(
             entry.id,
             archive,

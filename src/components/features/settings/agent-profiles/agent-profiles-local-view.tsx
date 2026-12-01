@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentProfilesManager } from "./agent-profiles-manager";
 import { GlobalToolsNotice } from "./global-tools-notice";
@@ -93,6 +93,12 @@ export function AgentProfilesLocalView() {
   const [editingProfile, setEditingProfile] = useState<AgentProfile | null>(
     null,
   );
+  // See llm-settings-local-view: track the server-side name across a failed
+  // save so a retry does not rename from a name that no longer exists.
+  const persistedNameRef = useRef<string | null>(null);
+  useEffect(() => {
+    persistedNameRef.current = editingProfile?.name ?? null;
+  }, [editingProfile?.name]);
   const [override, setOverride] = useState<Record<
     string,
     SettingsValue
@@ -223,7 +229,7 @@ export function AgentProfilesLocalView() {
     }
 
     const trimmedName = profileName.trim();
-    const originalName = editingProfile?.name;
+    const originalName = persistedNameRef.current ?? editingProfile?.name;
     const isRename =
       viewMode === "edit" && originalName && originalName !== trimmedName;
 
@@ -243,6 +249,7 @@ export function AgentProfilesLocalView() {
           name: originalName,
           newName: trimmedName,
         });
+        persistedNameRef.current = trimmedName;
       }
 
       // Save is a whole-profile overwrite: spread the stored profile under

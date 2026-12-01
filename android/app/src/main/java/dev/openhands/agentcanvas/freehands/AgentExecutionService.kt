@@ -478,9 +478,10 @@ class AgentExecutionService : Service() {
         }
 
         fun stop(context: Context) {
-            context.startService(
-                Intent(context, AgentExecutionService::class.java).setAction(ACTION_STOP),
-            )
+            // `startService()` from the background throws on API 26+. The
+            // service is already running when stop() is meaningful, so ask the
+            // system to stop it; its onDestroy cleanup still runs.
+            context.stopService(Intent(context, AgentExecutionService::class.java))
         }
 
         /** Starts the agent, if needed, and routes one goal to it. */

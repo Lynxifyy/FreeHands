@@ -189,6 +189,11 @@ export function MCPServerForm({
   };
 
   const validateRemoteAuth = (formData: FormData): string | null => {
+    if (authMode === "bearer") {
+      const value = formData.get("api_key")?.toString().trim();
+      if (!value) return t(I18nKey.SETTINGS$MCP_ERROR_BEARER_REQUIRED);
+      return null;
+    }
     if (authMode === "header") {
       const headerString = formData.get("headers")?.toString() || "";
       if (!headerString.trim())

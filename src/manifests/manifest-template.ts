@@ -17,10 +17,16 @@ export interface SetupScope {
   automation?: SetupEntry;
 }
 
-/** Walk a dotted path through plain objects. */
+const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Walk a dotted path through plain objects, own properties only. */
 export function getByPath(source: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((current, segment) => {
     if (typeof current !== "object" || current === null) return undefined;
+    if (UNSAFE_PATH_SEGMENTS.has(segment)) return undefined;
+    if (!Object.prototype.hasOwnProperty.call(current, segment)) {
+      return undefined;
+    }
     return (current as Record<string, unknown>)[segment];
   }, source);
 }

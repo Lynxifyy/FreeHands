@@ -160,6 +160,13 @@ export function LlmSettingsLocalView() {
   const [editingProfile, setEditingProfile] = useState<EditingProfile | null>(
     null,
   );
+  // The name the server currently knows this profile by. A rename that
+  // succeeds before the save fails must not be retried from the stale
+  // `editingProfile` name (that would 404 on the second attempt).
+  const persistedNameRef = useRef<string | null>(null);
+  useEffect(() => {
+    persistedNameRef.current = editingProfile?.profile.name ?? null;
+  }, [editingProfile?.profile.name]);
   const [saveControl, setSaveControl] = useState<SdkSectionSaveControl | null>(
     null,
   );
@@ -362,7 +369,8 @@ export function LlmSettingsLocalView() {
     }
 
     const trimmedName = profileName.trim();
-    const originalName = editingProfile?.profile.name;
+    const originalName =
+      persistedNameRef.current ?? editingProfile?.profile.name;
     const isRename =
       viewMode === "edit" && originalName && originalName !== trimmedName;
     const shouldReapplyActiveProfile = shouldReapplyProfileAfterSave({
@@ -395,6 +403,7 @@ export function LlmSettingsLocalView() {
       // If editing and name changed, rename the profile first
       if (isRename) {
         await ProfilesService.renameProfile(originalName, trimmedName);
+        persistedNameRef.current = trimmedName;
       }
 
       await saveProfile.mutateAsync({

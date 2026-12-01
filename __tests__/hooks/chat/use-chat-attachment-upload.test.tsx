@@ -40,7 +40,7 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
 }));
 
 vi.mock("#/stores/conversation-store", () => ({
-  useConversationStore: () => store,
+  useConversationStore: Object.assign(() => store, { getState: () => store }),
 }));
 
 const createFile = (name: string, type: string) =>

@@ -843,8 +843,11 @@ describe("Conversation websocket behavior", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByTestId("loading-history")).toHaveTextContent("true");
+    // Adding a planner does not restart the main socket, so a main-socket
+    // error is still a real error and must be surfaced.
     act(() => mainOptions().onError?.(new Event("error")));
-    expect(useErrorMessageStore.getState().errorMessage).toBeNull();
+    expect(useErrorMessageStore.getState().errorMessage).not.toBeNull();
+    useErrorMessageStore.setState({ errorMessage: null });
 
     act(() => mainOptions().onOpen?.(new Event("open")));
     view.rerender(

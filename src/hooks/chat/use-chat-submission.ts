@@ -12,7 +12,7 @@ export const useChatSubmission = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
   fileInputRef: React.RefObject<HTMLInputElement | null>,
   smartResize: () => void,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => boolean | void,
   resetManualResize?: () => void,
 ) => {
   // Send button click handler
@@ -26,7 +26,11 @@ export const useChatSubmission = (
       return;
     }
 
-    onSubmit(message);
+    if (onSubmit(message) === false) {
+      // A command interceptor or disconnected socket rejected the submission;
+      // keep the text and attachments so the user can retry.
+      return;
+    }
 
     // Clear the input
     clearTextContent(chatInputRef.current);

@@ -750,7 +750,11 @@ app.whenReady().then(async () => {
   marsTunnelBridge = createMarsTunnelBridge({
     userDataPath: app.getPath("userData"),
     safeStorage,
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => {
+      if (isExternalBrowsableUrl(url)) {
+        shell.openExternal(url);
+      }
+    },
   });
   marsTunnelBridge.registerIpc(ipcMain);
 

@@ -14,8 +14,6 @@ import { useConversationStore } from "#/stores/conversation-store";
  */
 export function useChatAttachmentUpload() {
   const {
-    images,
-    files,
     addImages,
     addFiles,
     addFileLoading,
@@ -27,7 +25,14 @@ export function useChatAttachmentUpload() {
 
   const handleUpload = useCallback(
     async (selectedFiles: File[], _options?: ChatAttachmentUploadOptions) => {
-      const validation = validateFiles(selectedFiles, [...images, ...files]);
+      // Read the live lists: two drops in the same tick would otherwise both
+      // validate against the pre-drop snapshot and bypass the attachment cap.
+      const { images: currentImages, files: currentFiles } =
+        useConversationStore.getState();
+      const validation = validateFiles(selectedFiles, [
+        ...currentImages,
+        ...currentFiles,
+      ]);
 
       if (!validation.isValid) {
         displayErrorToast(`Error: ${validation.errorMessage}`);
@@ -86,8 +91,6 @@ export function useChatAttachmentUpload() {
       }
     },
     [
-      images,
-      files,
       addImages,
       addFiles,
       addFileLoading,

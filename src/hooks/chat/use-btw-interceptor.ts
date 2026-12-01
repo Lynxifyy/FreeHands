@@ -15,7 +15,7 @@ const BTW_PREFIX = `${BTW_COMMAND} `;
  */
 export const useBtwInterceptor = (
   conversationId: string | null | undefined,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => boolean | void,
 ) => {
   const { t } = useTranslation();
   const addPending = useBtwStore((s) => s.addPending);
@@ -27,13 +27,12 @@ export const useBtwInterceptor = (
       const trimmed = message.trim();
       const isBtw = trimmed === BTW_COMMAND || trimmed.startsWith(BTW_PREFIX);
       if (!conversationId || !isBtw) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
       const question = trimmed.slice(BTW_COMMAND.length).trim();
       if (!question) {
         displayErrorToast(t(I18nKey.CHAT_INTERFACE$BTW_QUESTION_REQUIRED)); // bare /btw — nothing to ask
-        return;
+        return false;
       }
 
       const entryId = addPending(conversationId, question);
@@ -42,6 +41,7 @@ export const useBtwInterceptor = (
         .catch((err) =>
           fail(conversationId, entryId, err?.message ?? "Failed to ask agent"),
         );
+      return true;
     },
     [conversationId, onSubmit, addPending, resolve, fail, t],
   );

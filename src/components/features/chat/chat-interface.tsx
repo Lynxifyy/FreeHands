@@ -547,7 +547,8 @@ export function ChatInterface({
       <InteractiveChatBox
         onSubmit={(content, images, files) => {
           if (isComposerDocked) onDockedComposerSubmit?.();
-          return handleSendMessage(content, images, files);
+          void handleSendMessage(content, images, files);
+          return true;
         }}
         disabled={isNewConversationPending || llmBlocked}
         hasStartedConversation={hasStartedConversation}

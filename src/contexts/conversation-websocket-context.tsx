@@ -608,10 +608,9 @@ export function ConversationWebSocketProvider({
   }, [isLoadingHistoryPlanning, readConversationFile, setPlanContent]);
 
   useEffect(() => {
-    // A new set of sub-conversations is a new connection identity: forget the
-    // successful-connection history for both sockets so a stale banner from
-    // the previous identity is not suppressed or re-shown against the new one.
-    hasConnectedRefMain.current = false;
+    // Only the planning socket has a new connection identity here; the main
+    // socket keeps running. Clearing its flag would suppress a genuine main
+    // -socket error until the next reconnect.
     hasConnectedRefPlanning.current = false;
     setIsLoadingHistoryPlanning(!!subConversationIds?.length);
     setExpectedEventCountPlanning(null);

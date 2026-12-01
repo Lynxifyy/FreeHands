@@ -33,6 +33,40 @@ describe("unpackTarGzip", () => {
     ]);
   });
 
+  it("rejects a member path that escapes the bundle directory", async () => {
+    // Arrange
+    const archive = packTar([{ name: "../evil.sh", content: "x" }]);
+
+    // Act / Assert
+    await expect(unpackTarGzip(archive, budget)).rejects.toBeInstanceOf(
+      TarFormatError,
+    );
+  });
+
+  it("rejects an absolute member path", async () => {
+    // Arrange
+    const archive = packTar([{ name: "/etc/passwd", content: "x" }]);
+
+    // Act / Assert
+    await expect(unpackTarGzip(archive, budget)).rejects.toBeInstanceOf(
+      TarFormatError,
+    );
+  });
+
+  it("stops inflating a gzip bomb at the member budget", async () => {
+    // Arrange: 5 MiB of zeros compresses to a few KiB; the budget is 1 KiB.
+    const archive = new Uint8Array(
+      await packTarGzip([
+        { name: "bomb.txt", content: "\0".repeat(5 * 1024 * 1024) },
+      ]),
+    );
+
+    // Act / Assert
+    await expect(
+      unpackTarGzip(archive, { maxTotalBytes: 1024 }),
+    ).rejects.toBeInstanceOf(TarTooLargeError);
+  });
+
   it("reads an uncompressed tar as well", async () => {
     // Act
     const entries = await unpackTarGzip(packTar(files), budget);

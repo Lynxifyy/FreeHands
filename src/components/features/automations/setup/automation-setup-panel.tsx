@@ -312,8 +312,20 @@ function toCron(
   if (frequency === "once") return onceCron(scheduleDateTime);
   if (frequency === "hourly") return "0 * * * *";
 
-  const [hour = "9", minute = "0"] = time.split(":");
-  const cronTime = `${Number(minute)} ${Number(hour)}`;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time);
+  const hour = match ? Number(match[1]) : NaN;
+  const minute = match ? Number(match[2]) : NaN;
+  if (
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return DEFAULT_CUSTOM_SCHEDULE;
+  }
+  const cronTime = `${minute} ${hour}`;
   if (frequency === "weekdays") return `${cronTime} * * 1-5`;
   if (frequency === "weekly") return `${cronTime} * * ${cronWeekday(weekday)}`;
   return `${cronTime} * * *`;

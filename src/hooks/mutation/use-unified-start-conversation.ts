@@ -22,19 +22,17 @@ export const useUnifiedResumeConversation = () => {
     }) => resumeConversation(variables.conversationId),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ["user", "conversations"] });
-      const previousConversations = queryClient.getQueryData([
-        "user",
-        "conversations",
-      ]);
+      // Match every cache shape under the prefix: the paginated list stores
+      // `{ pages: ... }`, not a bare array, so an exact read misses it.
+      const previousConversations = queryClient.getQueriesData({
+        queryKey: ["user", "conversations"],
+      });
 
       return { previousConversations };
     },
     onError: (_, __, context) => {
-      if (context?.previousConversations) {
-        queryClient.setQueryData(
-          ["user", "conversations"],
-          context.previousConversations,
-        );
+      for (const [key, data] of context?.previousConversations ?? []) {
+        queryClient.setQueryData(key, data);
       }
     },
     onSettled: (_, __, variables) => {

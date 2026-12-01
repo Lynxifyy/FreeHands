@@ -206,6 +206,12 @@ class WebSocketFeedTransport(
                     length = 0
                     extended.forEach { length = (length shl 8) or (it.toInt() and 0xFF).toLong() }
                 }
+                if (length < 0 || length > MAX_CLIENT_FRAME_BYTES) {
+                    // A hostile or corrupt length must not allocate an
+                    // arbitrary ByteArray (or overflow toInt()).
+                    close()
+                    return
+                }
                 val mask = if (masked) ByteArray(4).also { if (!readFully(input, it, 4)) return } else null
                 val payload = if (length > 0) ByteArray(length.toInt()).also { if (!readFully(input, it, it.size)) return } else ByteArray(0)
                 if (mask != null) {
@@ -242,6 +248,7 @@ class WebSocketFeedTransport(
         private const val BACKLOG = 8
         private const val SEND_BUFFER_BYTES = 64 * 1024
         private const val WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        private const val MAX_CLIENT_FRAME_BYTES = 16L * 1024 * 1024
         private const val OPCODE_CLOSE = 0x8
         private const val OPCODE_PING = 0x9
         private const val OPCODE_PONG = 0xA

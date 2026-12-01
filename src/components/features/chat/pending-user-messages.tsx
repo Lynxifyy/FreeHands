@@ -67,7 +67,9 @@ export function PendingUserMessages() {
       try {
         await send(
           createChatMessage(
-            message.text,
+            // Retry the exact payload that was queued: `content` carries the
+            // "Files uploaded: …" annotations that `text` omits.
+            message.content,
             message.imageUrls,
             message.fileUrls,
             message.timestamp,

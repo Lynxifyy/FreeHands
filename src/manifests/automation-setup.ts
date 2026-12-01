@@ -542,12 +542,19 @@ function buildTrigger(
  * reference renderer writes one - rather than the list of names it reads as
  * inside a sentence.
  */
+function jmesPathStringLiteral(value: string): string {
+  // A JMESPath literal is single-quoted; backslash and quote are escaped so a
+  // form value cannot terminate the literal and inject filter syntax.
+  const singleLine = String(value).replace(/[\r\n]+/g, " ");
+  return `'${singleLine.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+}
+
 function filterFormValues(values: SetupFormValues): SetupFormValues {
   return Object.fromEntries(
     Object.entries(values).map(([name, value]) => [
       name,
       Array.isArray(value)
-        ? `[${value.map((item) => `'${item}'`).join(", ")}]`
+        ? `[${value.map((item) => jmesPathStringLiteral(item)).join(", ")}]`
         : value,
     ]),
   );

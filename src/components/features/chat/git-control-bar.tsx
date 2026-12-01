@@ -229,20 +229,6 @@ export function GitControlBar({ onSuggestionsClick }: GitControlBarProps) {
       `./repos/${directory}. Do not replace, move or modify the existing ` +
       `repository; keep its files and git state intact.`;
 
-    mergeStoredConversationMetadata(conversationId, {
-      extra_repositories: [
-        ...extraRepositories.filter(
-          (entry) => entry.full_name !== repository.full_name,
-        ),
-        {
-          full_name: repository.full_name,
-          branch: branch.name,
-          git_provider: repository.git_provider,
-        },
-      ],
-    });
-    addRecentRepository(repository);
-
     if (webSocketStatusRef.current !== "OPEN") {
       displayErrorToast(
         t(I18nKey.CONVERSATION$CLONE_COMMAND_FAILED_DISCONNECTED),
@@ -263,14 +249,32 @@ export function GitControlBar({ onSuggestionsClick }: GitControlBarProps) {
           timestamp: new Date().toISOString(),
         },
       }),
-    ).catch((error) => {
-      if (!pendingId) return;
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : t(I18nKey.CHAT_INTERFACE$FAILED_TO_SEND_MESSAGE);
-      markPendingMessageError(pendingId, errorMessage);
-    });
+    )
+      .then(() => {
+        // Record the extra repo only once the clone command was accepted;
+        // otherwise a failed send leaves a phantom pill the user never cloned.
+        mergeStoredConversationMetadata(conversationId, {
+          extra_repositories: [
+            ...extraRepositories.filter(
+              (entry) => entry.full_name !== repository.full_name,
+            ),
+            {
+              full_name: repository.full_name,
+              branch: branch.name,
+              git_provider: repository.git_provider,
+            },
+          ],
+        });
+        addRecentRepository(repository);
+      })
+      .catch((error) => {
+        if (!pendingId) return;
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : t(I18nKey.CHAT_INTERFACE$FAILED_TO_SEND_MESSAGE);
+        markPendingMessageError(pendingId, errorMessage);
+      });
   };
 
   // Local backends never use the remote-repo "Connect Repo" CTA, so suppress the

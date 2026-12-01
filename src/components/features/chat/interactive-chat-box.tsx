@@ -15,7 +15,7 @@ import { partitionImagesForUpload } from "#/components/features/chat/utils/chat-
 import { isTaskPolling } from "#/utils/utils";
 
 interface InteractiveChatBoxProps {
-  onSubmit: (message: string, images: File[], files: File[]) => void;
+  onSubmit: (message: string, images: File[], files: File[]) => boolean | void;
   disabled?: boolean;
   hasStartedConversation?: boolean;
   showGitControlBar?: boolean;
@@ -57,8 +57,14 @@ export function InteractiveChatBox({
       images,
       imagesMarkedUploadAsFile,
     );
-    onSubmit(message, imagesToEmbed, [...files, ...imagesAsFiles]);
-    clearAllFiles();
+    const accepted = onSubmit(message, imagesToEmbed, [
+      ...files,
+      ...imagesAsFiles,
+    ]);
+    if (accepted !== false) {
+      clearAllFiles();
+    }
+    return accepted;
   });
   const handleAfterPlanMode = usePlanModeInterceptor(
     conversationId,

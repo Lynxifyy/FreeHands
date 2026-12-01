@@ -163,6 +163,11 @@ export function AddModelsModal({
     if (items.length > 0) autoSelectRef.current = false;
   }, [models.data]);
 
+  const connectionsRef = useRef(connections);
+  useEffect(() => {
+    connectionsRef.current = connections;
+  }, [connections]);
+
   // The manager keeps this component mounted and drives it with `isOpen`, so
   // without an explicit reset a reopened modal still shows the last session's
   // provider, connection, selections, and Saved/Failed marks. On open, seed
@@ -172,7 +177,7 @@ export function AddModelsModal({
     if (isOpen) {
       const initial =
         initialConnectionId &&
-        connections.find((c) => c.id === initialConnectionId);
+        connectionsRef.current.find((c) => c.id === initialConnectionId);
       if (initial) {
         setSelectedProvider(initial.provider);
         setSelectedConnectionId(initial.id);
@@ -195,7 +200,9 @@ export function AddModelsModal({
       setSubmitting(false);
       autoSelectRef.current = false;
     }
-  }, [isOpen, initialConnectionId, connections]);
+    // Deliberately not dependent on `connections`: a background refetch must
+    // not wipe the provider/model selections the user is making.
+  }, [isOpen, initialConnectionId]);
 
   const existing = useMemo(() => new Set(existingNames), [existingNames]);
 

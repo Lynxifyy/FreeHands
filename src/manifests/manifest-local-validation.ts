@@ -75,17 +75,16 @@ export function collectFields(
   const activeTrigger =
     selectedTrigger && selectedTrigger in triggers
       ? triggers[selectedTrigger as keyof typeof triggers]
-      : triggerEntries.length === 1
-        ? triggerEntries[0][1]
-        : {};
+      : Object.assign({}, ...triggerEntries.map(([, fields]) => fields));
   const actions = setup.actions ?? {};
   const actionEntries = Object.entries(actions);
   const activeAction =
     selectedAction && selectedAction in actions
       ? actions[selectedAction as SetupActionKind]?.args
-      : actionEntries.length === 1
-        ? actionEntries[0][1]?.args
-        : {};
+      : Object.assign(
+          {},
+          ...actionEntries.map(([, action]) => action?.args ?? {}),
+        );
   return Object.assign(
     {},
     activeTrigger,

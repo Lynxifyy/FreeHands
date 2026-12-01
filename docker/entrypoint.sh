@@ -369,17 +369,21 @@ if [ -z "${AUTOMATION_DB_URL:-}" ]; then
   log "Using SQLite database: $AUTOMATION_DB_URL"
 fi
 
+# Internal services only need to be reachable from this container; expose
+# them on loopback unless the deployment explicitly asks otherwise.
+INTERNAL_BIND_HOST="${INTERNAL_BIND_HOST:-127.0.0.1}"
+
 # The automation server uses uvicorn. Set AUTOMATION_PORT via its CLI.
 if command -v uvicorn >/dev/null 2>&1; then
   uvicorn openhands.automation.app:app \
-    --host 0.0.0.0 \
+    --host "$INTERNAL_BIND_HOST" \
     --port "$AUTOMATION_PORT" \
     --timeout-keep-alive 75 \
     --backlog 2048 &
   PIDS+=($!)
 elif python -c "import openhands.automation" 2>/dev/null; then
   python -m uvicorn openhands.automation.app:app \
-    --host 0.0.0.0 \
+    --host "$INTERNAL_BIND_HOST" \
     --port "$AUTOMATION_PORT" \
     --timeout-keep-alive 75 \
     --backlog 2048 &

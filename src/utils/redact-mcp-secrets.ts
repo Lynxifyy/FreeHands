@@ -52,8 +52,13 @@ function addUrlSecrets(values: Set<string>, rawUrl: string | undefined): void {
     const url = new URL(rawUrl);
     addValue(values, url.username);
     addValue(values, url.password);
-    addValue(values, decodeURIComponent(url.username));
-    addValue(values, decodeURIComponent(url.password));
+    for (const encoded of [url.username, url.password]) {
+      try {
+        addValue(values, decodeURIComponent(encoded));
+      } catch {
+        // A malformed percent escape must not abort secret collection.
+      }
+    }
     url.searchParams.forEach((value, name) => {
       if (SECRETLIKE_PARAM_NAME.test(name)) addValue(values, value);
     });
@@ -75,6 +80,14 @@ function addAuthSecrets(
     case "basic":
       addValue(values, auth.username);
       addValue(values, auth.password);
+      if (auth.username && auth.password) {
+        try {
+          addValue(values, btoa(`${auth.username}:${auth.password}`));
+        } catch {
+          // Non-Latin-1 credentials cannot be base64-encoded by btoa; the
+          // username/password are still added above.
+        }
+      }
       break;
     case "header":
       addRecordValues(values, auth.headers);
@@ -112,12 +125,17 @@ export function redactMcpSecrets(
   ...servers: (MCPServerConfig | undefined)[]
 ): string {
   if (!text) return text;
-  let redacted = text;
+  // Collect across every server and sort globally: replacing server A's
+  // shorter secret first could split server B's longer value and leak the
+  // remainder.
+  const values = new Set<string>();
   for (const server of servers) {
     if (!server) continue;
-    for (const value of collectMcpSecretValues(server)) {
-      redacted = redacted.split(value).join(REDACTED_MCP_SECRET_VALUE);
-    }
+    for (const value of collectMcpSecretValues(server)) values.add(value);
+  }
+  let redacted = text;
+  for (const value of [...values].sort((a, b) => b.length - a.length)) {
+    redacted = redacted.split(value).join(REDACTED_MCP_SECRET_VALUE);
   }
   redacted = redacted.replace(
     BEARER_PATTERN,

@@ -131,6 +131,11 @@ def _workspace() -> Path:
     return Path.cwd().resolve()
 
 
+# Captured before any `workspace_root` override so the tool cannot escape the
+# workspace the host configured for this server.
+_INITIAL_WORKSPACE = _workspace()
+
+
 def _resolve(path: str, *, must_exist: bool = False) -> Path:
     root = _workspace()
     candidate = (
@@ -321,9 +326,11 @@ def workspace_info() -> dict[str, Any]:
 
 @mcp.tool()
 def workspace_root(path: str) -> dict[str, Any]:
-    """Point the coding tools at a different workspace directory."""
+    """Point the coding tools at a subdirectory of the configured workspace."""
     global _WORKSPACE_OVERRIDE
     target = Path(path).expanduser().resolve()
+    if target != _INITIAL_WORKSPACE and _INITIAL_WORKSPACE not in target.parents:
+        return {"ok": False, "error": f"Path escapes the workspace: {path}"}
     if not target.is_dir():
         return {"ok": False, "error": f"Not a directory: {path}"}
     _WORKSPACE_OVERRIDE = target

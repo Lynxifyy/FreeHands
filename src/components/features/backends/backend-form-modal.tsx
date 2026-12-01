@@ -583,6 +583,9 @@ export function BackendForm({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     if (!canSubmit) {
+      // Enter on an invalid form must not fall through to the browser's
+      // native submit (which reloads the page).
+      event.preventDefault();
       // Mark all validated fields as touched so inline errors become visible
       // (e.g. user pressed Enter before filling required fields).
       setNameTouched(true);

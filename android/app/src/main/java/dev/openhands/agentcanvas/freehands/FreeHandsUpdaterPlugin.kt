@@ -1,6 +1,7 @@
 package dev.openhands.agentcanvas.freehands
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -15,6 +16,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * In-app updater for the Android shell.
@@ -31,6 +33,17 @@ import java.util.concurrent.Executors
 class FreeHandsUpdaterPlugin : Plugin() {
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val downloading = AtomicBoolean(false)
+
+    private companion object {
+        /** Release hosts the updater is willing to download from. */
+        val ALLOWED_HOSTS = setOf(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+        )
+    }
 
     @PluginMethod
     fun getInstalledVersion(call: PluginCall) {
@@ -47,19 +60,89 @@ class FreeHandsUpdaterPlugin : Plugin() {
             return
         }
 
+        if (!downloading.compareAndSet(false, true)) {
+            call.reject("A download is already in progress.")
+            return
+        }
+
         executor.execute {
             try {
                 val apk = download(url)
+                verifyApkSignature(apk)
                 launchInstaller(apk)
                 call.resolve()
             } catch (error: Exception) {
+                File(context.cacheDir, AppUpdater.APK_FILE_NAME).delete()
                 call.reject("Download failed: ${error.message}", error)
+            } finally {
+                downloading.set(false)
             }
         }
     }
 
+    /** Reject anything that is not an HTTPS GitHub release asset URL. */
+    private fun validateReleaseUrl(raw: String): URL {
+        val url = URL(raw)
+        if (url.protocol != "https") {
+            throw IllegalArgumentException("Only https:// download URLs are allowed")
+        }
+        val host = url.host.lowercase()
+        if (host !in ALLOWED_HOSTS && !host.endsWith(".githubusercontent.com")) {
+            throw IllegalArgumentException("Downloads are only allowed from GitHub releases")
+        }
+        return url
+    }
+
+    /**
+     * The downloaded APK must be signed by the same certificate as the
+     * installed app, otherwise an attacker-controlled URL could replace the
+     * package with their own build (Android's installer only checks that the
+     * update is signed, not that it matches this app).
+     */
+    private fun verifyApkSignature(apk: File) {
+        val flags = packageFlags()
+        val manager = context.packageManager
+        val archive = manager.getPackageArchiveInfo(apk.absolutePath, flags)
+            ?: throw IllegalStateException("Downloaded file is not an APK")
+        if (archive.packageName != context.packageName) {
+            throw IllegalStateException("Downloaded APK is for a different package")
+        }
+        val installed = manager.getPackageInfo(context.packageName, flags)
+        val expected = signatureBytes(installed)
+        val actual = signatureBytes(archive)
+        val matches = expected.any { expectedSig ->
+            actual.any { actualSig -> expectedSig.contentEquals(actualSig) }
+        }
+        if (expected.isEmpty() || actual.isEmpty() || !matches) {
+            throw IllegalStateException("Downloaded APK signature does not match this app")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun packageFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+
+    @Suppress("DEPRECATION")
+    private fun signatureBytes(info: android.content.pm.PackageInfo): List<ByteArray> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return emptyList()
+            val signers = if (signing.hasMultipleSigners()) {
+                signing.apkContentsSigners
+            } else {
+                signing.signingCertificateHistory
+            }
+            return signers.map { it.toByteArray() }
+        }
+        return info.signatures?.map { it.toByteArray() } ?: emptyList()
+    }
+
     /** Download to the cache dir, emitting `downloadProgress` as bytes arrive. */
-    private fun download(url: String): File {
+    private fun download(rawUrl: String): File {
+        val url = validateReleaseUrl(rawUrl).toString()
         val target = File(context.cacheDir, AppUpdater.APK_FILE_NAME)
         if (target.exists()) target.delete()
 

@@ -119,13 +119,14 @@ function AppSettingsForm() {
     const alwaysKeepSandboxAlive =
       formData.get("always-keep-sandbox-alive-switch")?.toString() === "on";
 
+    // `??`, not `||`: an empty string is a real edit that clears the field.
     const gitUserName =
-      formData.get("git-user-name-input")?.toString() ||
-      settings?.git_user_name ||
+      formData.get("git-user-name-input")?.toString() ??
+      settings?.git_user_name ??
       DEFAULT_SETTINGS.git_user_name;
     const gitUserEmail =
-      formData.get("git-user-email-input")?.toString() ||
-      settings?.git_user_email ||
+      formData.get("git-user-email-input")?.toString() ??
+      settings?.git_user_email ??
       DEFAULT_SETTINGS.git_user_email;
 
     saveSettings(
@@ -142,12 +143,8 @@ function AppSettingsForm() {
         onSuccess: () => {
           void setTelemetryConsent(enableAnalytics ? "granted" : "denied");
           displaySuccessToast(t(I18nKey.SETTINGS$SAVED));
-        },
-        onError: (error) => {
-          const errorMessage = retrieveAxiosErrorMessage(error);
-          displayErrorToast(errorMessage || t(I18nKey.ERROR$GENERIC));
-        },
-        onSettled: () => {
+          // Clear the dirty markers only after the server accepted the save;
+          // on failure the form must stay dirty so the user can retry.
           setLanguageInputHasChanged(false);
           setAnalyticsSwitchHasChanged(false);
           setSoundNotificationsSwitchHasChanged(false);
@@ -155,6 +152,10 @@ function AppSettingsForm() {
           setGitUserNameHasChanged(false);
           setGitUserEmailHasChanged(false);
           setTitleLlmProfileInput(undefined);
+        },
+        onError: (error) => {
+          const errorMessage = retrieveAxiosErrorMessage(error);
+          displayErrorToast(errorMessage || t(I18nKey.ERROR$GENERIC));
         },
       },
     );

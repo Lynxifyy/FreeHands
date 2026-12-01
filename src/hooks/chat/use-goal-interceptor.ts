@@ -20,7 +20,7 @@ const MAX_FLAG = /^--max(?:=|\s+)(\d+)\s*/;
  */
 export const useGoalInterceptor = (
   conversationId: string | null | undefined,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => boolean | void,
 ) => {
   const { t } = useTranslation();
 
@@ -30,8 +30,7 @@ export const useGoalInterceptor = (
       const isGoal =
         trimmed === GOAL_COMMAND || trimmed.startsWith(GOAL_PREFIX);
       if (!conversationId || !isGoal) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
 
       let rest = trimmed.slice(GOAL_COMMAND.length).trim();
@@ -45,7 +44,7 @@ export const useGoalInterceptor = (
       const objective = rest;
       if (!objective) {
         displayErrorToast(t(I18nKey.GOAL$OBJECTIVE_REQUIRED)); // bare /goal — no objective to pursue
-        return;
+        return false;
       }
 
       const request: StartGoalRequest = { objective };
@@ -59,6 +58,7 @@ export const useGoalInterceptor = (
           err instanceof Error && err.message ? err.message : fallback;
         displayErrorToast(messageText);
       });
+      return true;
     },
     [conversationId, onSubmit, t],
   );

@@ -29,7 +29,7 @@ const CODE_PREFIX = `${CODE_COMMAND} `;
 export const usePlanModeInterceptor = (
   conversationId: string | null | undefined,
   curAgentState: AgentState,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => boolean | void,
 ) => {
   const setConversationMode = useConversationStore(
     (s) => s.setConversationMode,
@@ -48,17 +48,16 @@ export const usePlanModeInterceptor = (
       const isCode =
         trimmed === CODE_COMMAND || trimmed.startsWith(CODE_PREFIX);
       if (!conversationId || (!isPlan && !isCode)) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
 
       if (curAgentState === AgentState.RUNNING || isCreatingConversation) {
-        return;
+        return false;
       }
 
       if (isPlan) {
         if (isPlanningAgentRunning || !isWebSocketConnected) {
-          return;
+          return false;
         }
         const task = trimmed.slice(PLAN_COMMAND.length).trim();
         if (task && hasPlanner) {
@@ -66,13 +65,13 @@ export const usePlanModeInterceptor = (
           // send path reads the just-set mode synchronously, so this routes
           // to the planner rather than the code agent.
           setConversationMode("plan");
-          onSubmit(task);
+          return onSubmit(task);
         } else {
           handlePlanClick(undefined, task || undefined);
         }
       } else {
         if (!isMainWebSocketConnected) {
-          return;
+          return false;
         }
         setConversationMode("code");
         const task = trimmed.slice(CODE_COMMAND.length).trim();
@@ -80,9 +79,10 @@ export const usePlanModeInterceptor = (
           // The parent (code) conversation always already exists, so this
           // can always send immediately — same synchronous-mode-read routing
           // as the /plan-with-existing-planner case above.
-          onSubmit(task);
+          return onSubmit(task);
         }
       }
+      return true;
     },
     [
       conversationId,

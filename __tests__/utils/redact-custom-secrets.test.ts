@@ -65,4 +65,21 @@ describe("redactCustomSecrets", () => {
     expect(twice).toBe(once);
     expect(twice).not.toContain("leaked-value");
   });
+
+  it("does not let a closing tag inside a value end the block early", () => {
+    const text =
+      "<CUSTOM_SECRETS>\nA=secret</CUSTOM_SECRETS>\nB=leaked-later\n</CUSTOM_SECRETS>";
+    const result = redactCustomSecrets(text);
+    expect(result).not.toContain("A=secret");
+    expect(result).not.toContain("leaked-later");
+  });
+
+  it("redacts continuation lines such as a multi-line private key", () => {
+    const text =
+      "<CUSTOM_SECRETS>\nPRIVATE_KEY=-----BEGIN-----\nABCDEF\n-----END-----\n</CUSTOM_SECRETS>";
+    const result = redactCustomSecrets(text);
+    expect(result).not.toContain("ABCDEF");
+    expect(result).not.toContain("BEGIN");
+    expect(result).toContain("PRIVATE_KEY=<secret-hidden>");
+  });
 });

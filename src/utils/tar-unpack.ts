@@ -51,7 +51,7 @@ export class TarTooLargeError extends Error {
   }
 }
 
-const asciiDecoder = new TextDecoder("ascii");
+const headerDecoder = new TextDecoder("utf-8");
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 function isGzip(bytes: Uint8Array): boolean {
@@ -60,6 +60,7 @@ function isGzip(bytes: Uint8Array): boolean {
 
 async function gunzip(
   bytes: Uint8Array<ArrayBuffer>,
+  maxInflatedBytes: number,
 ): Promise<Uint8Array<ArrayBuffer>> {
   // Streamed from the bytes rather than through a Blob, mirroring
   // `packTarGzip`: a Blob's stream() is absent in the jsdom test environment.
@@ -69,10 +70,39 @@ async function gunzip(
       controller.close();
     },
   });
-  const inflated = new Response(
-    source.pipeThrough(new DecompressionStream("gzip")),
-  );
-  return new Uint8Array(await inflated.arrayBuffer());
+  const body = new Response(source.pipeThrough(new DecompressionStream("gzip")))
+    .body;
+  if (!body) {
+    throw new TarFormatError("tar: gzip stream has no body");
+  }
+
+  // Read incrementally: `arrayBuffer()` would inflate a gzip bomb entirely
+  // into memory before the member budget below ever runs.
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxInflatedBytes) {
+        await reader.cancel();
+        throw new TarTooLargeError(maxInflatedBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const inflated = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    inflated.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return inflated;
 }
 
 /** A NUL-terminated header string field. */
@@ -80,7 +110,7 @@ function stringField(
   header: Uint8Array,
   field: { offset: number; size: number },
 ): string {
-  const raw = asciiDecoder.decode(
+  const raw = headerDecoder.decode(
     header.subarray(field.offset, field.offset + field.size),
   );
   const end = raw.indexOf("\0");
@@ -91,8 +121,18 @@ function stringField(
 function entryPath(header: Uint8Array): string {
   const name = stringField(header, NAME);
   const prefix = stringField(header, PREFIX);
-  const joined = prefix ? `${prefix}/${name}` : name;
-  return joined.replace(/^\.\//, "");
+  const joined = (prefix ? `${prefix}/${name}` : name).replace(/^\.\//, "");
+  const normalized = joined.replace(/\\/g, "/");
+  const segments = normalized.split("/").filter(Boolean);
+  if (
+    !normalized ||
+    normalized.startsWith("/") ||
+    /^[A-Za-z]:/.test(normalized) ||
+    segments.some((segment) => segment === "..")
+  ) {
+    throw new TarFormatError(`tar: unsafe member path: ${joined}`);
+  }
+  return normalized;
 }
 
 function entrySize(header: Uint8Array): number {
@@ -128,7 +168,8 @@ export async function unpackTarGzip(
   bytes: Uint8Array<ArrayBuffer>,
   options: { maxTotalBytes: number },
 ): Promise<TarEntry[]> {
-  const archive = isGzip(bytes) ? await gunzip(bytes) : bytes;
+  const maxInflatedBytes = options.maxTotalBytes + 4 * 1024 * 1024;
+  const archive = isGzip(bytes) ? await gunzip(bytes, maxInflatedBytes) : bytes;
   const entries: TarEntry[] = [];
   let unpackedBytes = 0;
 

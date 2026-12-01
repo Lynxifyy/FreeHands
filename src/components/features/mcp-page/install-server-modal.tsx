@@ -298,14 +298,20 @@ export function InstallServerModal({
               if (!isSyntheticTest) {
                 seedMcpServerHealth(serverToSave, result, existingServers);
               }
-              displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
               setIsFinalizingInstall(true);
               void (async () => {
                 try {
+                  // Secrets are part of the install: a failed save must not
+                  // be reported as a successful install with a closed modal.
                   await saveSelectedSecrets();
-                } finally {
+                  displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
                   onSuccess?.(entry);
                   onClose();
+                } catch (err) {
+                  const message = retrieveAxiosErrorMessage(err as AxiosError);
+                  setGlobalError(message || t(I18nKey.ERROR$GENERIC));
+                } finally {
+                  setIsFinalizingInstall(false);
                 }
               })();
             },
@@ -348,14 +354,20 @@ export function InstallServerModal({
             if (!isSyntheticTest) {
               seedMcpServerHealth(serverToSave, result, existingServers);
             }
-            displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
             setIsFinalizingInstall(true);
             void (async () => {
               try {
+                // Secrets are part of the install: a failed save must not
+                // be reported as a successful install with a closed modal.
                 await saveSelectedSecrets();
-              } finally {
+                displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
                 onSuccess?.(entry);
                 onClose();
+              } catch (err) {
+                const message = retrieveAxiosErrorMessage(err as AxiosError);
+                setGlobalError(message || t(I18nKey.ERROR$GENERIC));
+              } finally {
+                setIsFinalizingInstall(false);
               }
             })();
           },

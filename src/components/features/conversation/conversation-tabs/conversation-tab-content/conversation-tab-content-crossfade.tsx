@@ -46,11 +46,15 @@ export function ConversationTabContentCrossfade({
   const showLoadingOverlay = showAgentLoading || lazyPending;
 
   if (reduceMotion) {
+    // Keep the lazy subtree mounted while the overlay is visible: unmounting
+    // <Suspense> would also unmount <TabReadyNotifier>, so the pending overlay
+    // could never be cleared.
     return (
       <div className="relative h-full w-full overflow-hidden">
-        {showLoadingOverlay ? (
-          <ConversationLoading />
-        ) : (
+        <div
+          className="absolute inset-0 h-full w-full"
+          aria-hidden={showLoadingOverlay}
+        >
           <Suspense
             fallback={<SuspensePendingFallback onPending={handleLazyPending} />}
           >
@@ -58,7 +62,12 @@ export function ConversationTabContentCrossfade({
               {children}
             </TabReadyNotifier>
           </Suspense>
-        )}
+        </div>
+        {showLoadingOverlay ? (
+          <div className="absolute inset-0 z-10 h-full w-full">
+            <ConversationLoading />
+          </div>
+        ) : null}
       </div>
     );
   }

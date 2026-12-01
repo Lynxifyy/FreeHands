@@ -31,6 +31,8 @@ function PlannerTab() {
   const { data: conversation } = useActiveConversation();
   const { mutate: readConversationFile } = useReadConversationFile();
 
+  const readRequestRef = React.useRef(0);
+
   React.useEffect(() => {
     // Prefer the planner helper's own id — it's where PLAN.md is canonically
     // read from (see conversation-websocket-context.tsx). The parent id is
@@ -39,17 +41,26 @@ function PlannerTab() {
     const readConversationId = localPlanningConversationId ?? conversation?.id;
     if (!readConversationId || planContent !== null) return;
 
+    const requestId = readRequestRef.current + 1;
+    readRequestRef.current = requestId;
     readConversationFile(
       { conversationId: readConversationId },
       {
         onSuccess: (fileContent) => {
-          setPlanContent(fileContent);
+          // Switching conversations while the read is in flight must not write
+          // the previous conversation's PLAN.md into the new one.
+          if (readRequestRef.current === requestId) {
+            setPlanContent(fileContent);
+          }
         },
         onError: () => {
           // Missing PLAN.md is the normal empty-planner state.
         },
       },
     );
+    return () => {
+      readRequestRef.current += 1;
+    };
   }, [
     conversation?.id,
     localPlanningConversationId,

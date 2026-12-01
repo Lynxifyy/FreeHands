@@ -23,7 +23,7 @@ export interface CustomChatInputProps {
    * it off for composers that must not share the Home draft.
    */
   persistDraft?: boolean;
-  onSubmit: (message: string) => void;
+  onSubmit: (message: string) => boolean | void;
   onFocus?: () => void;
   onBlur?: () => void;
   onFilesPaste?: (
