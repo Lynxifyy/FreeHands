@@ -15,6 +15,9 @@ describe("complex code agent", () => {
   it("names a dedicated profile so mode switches never clobber the default", () => {
     expect(COMPLEX_CODE_PROFILE_NAME).not.toBe("default");
     expect(COMPLEX_CODE_PROFILE_NAME.toLowerCase()).toContain("opencode");
+    expect(COMPLEX_CODE_PROFILE_NAME).toMatch(
+      /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/,
+    );
   });
 
   it("builds an ACP profile that can launch without a global binary", () => {

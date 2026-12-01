@@ -113,6 +113,7 @@ class LiteLLMInference private constructor(
             return if (handle == 0L) null else LiteLLMInference(handle, file.name)
         }
 
+        @JvmStatic
         private external fun nativeOpen(modelPath: String): Long
 
         /** Model file expected under the app's files directory. */

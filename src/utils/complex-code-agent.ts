@@ -15,8 +15,14 @@ export const COMPLEX_CODE_AGENT_PROVIDER = "opencode";
  * Agent-profile name the Complex Code mode upserts and activates, so the next
  * conversation launches on OpenCode. Kept distinct from the seeded `default`
  * profile so switching modes never clobbers the user's own profile choice.
+ *
+ * Profile names are validated by the agent server's
+ * `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` pattern, so this must stay a slug.
  */
-export const COMPLEX_CODE_PROFILE_NAME = "Complex Code (OpenCode)";
+export const COMPLEX_CODE_PROFILE_NAME = "complex-code-opencode";
+
+/** Display label for the Complex Code mode. */
+export const COMPLEX_CODE_PROFILE_LABEL = "Complex Code (OpenCode)";
 
 /**
  * The ACP agent-profile body that makes a conversation run on OpenCode. The
