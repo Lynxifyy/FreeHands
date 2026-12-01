@@ -205,6 +205,10 @@ export OH_SECRET_KEY
 # Persisted so restarts reuse the same key.
 API_KEY_FILE="${STATE_DIR}/api-key.txt"
 
+# SESSION_API_KEY is the historical name the cloud compose file exports; fold
+# it into the single user-facing variable so either spelling authenticates.
+LOCAL_BACKEND_API_KEY="${LOCAL_BACKEND_API_KEY:-${SESSION_API_KEY:-}}"
+
 if [ -z "${LOCAL_BACKEND_API_KEY:-}" ] && [ -z "${OH_SESSION_API_KEYS_0:-}" ]; then
   if [ -f "$API_KEY_FILE" ]; then
     LOCAL_BACKEND_API_KEY="$(cat "$API_KEY_FILE")"
@@ -215,8 +219,16 @@ if [ -z "${LOCAL_BACKEND_API_KEY:-}" ] && [ -z "${OH_SESSION_API_KEYS_0:-}" ]; t
     chmod 600 "$API_KEY_FILE"
     log "Generated API key (persisted to $API_KEY_FILE)"
   fi
-  export OH_SESSION_API_KEYS_0="$LOCAL_BACKEND_API_KEY"
 fi
+
+# Always publish OH_SESSION_API_KEYS_0. Previously it was only exported inside
+# the branch above, so setting LOCAL_BACKEND_API_KEY alone left the
+# agent-server unauthenticated while the other services enforced the key.
+if [ -z "${OH_SESSION_API_KEYS_0:-}" ]; then
+  OH_SESSION_API_KEYS_0="$LOCAL_BACKEND_API_KEY"
+fi
+export OH_SESSION_API_KEYS_0
+export LOCAL_BACKEND_API_KEY
 
 # Both backends share the same API key value and the same `X-Session-API-Key`
 # header for authentication.  Default OPENHANDS_AUTOMATION_API_KEY to the

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 import {
   DEFAULT_OLDER_CONVERSATION_CUTOFF,
   isOlderConversationCutoff,
@@ -214,7 +215,7 @@ export const useConversationPanelPreferencesStore =
       }),
       {
         name: "conversation-panel-preferences",
-        storage: createJSONStorage(() => localStorage),
+        storage: createJSONStorage(() => safeLocalStorage),
         // Only persist the data fields — actions are recreated on each load.
         partialize: (state): ConversationPanelPreferencesState => ({
           showOlderConversations: state.showOlderConversations,

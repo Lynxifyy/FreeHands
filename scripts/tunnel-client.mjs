@@ -39,6 +39,7 @@ import {
   DEFAULT_MARS_API_BASE_URL,
   SESSIONS_PATH,
   buildMarsUrl,
+  encodeMarsId,
 } from "./mars-api.mjs";
 
 const REJECTION_BODY_MAX = 300;
@@ -69,7 +70,7 @@ function buildTunnelWsUrl(apiUrl, sessionId, remotePort) {
   const url = new URL(
     buildMarsUrl(
       apiUrl,
-      `${SESSIONS_PATH}/${sessionId}/port-forward/${remotePort}`,
+      `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/port-forward/${remotePort}`,
     ),
   );
   if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -191,8 +192,9 @@ export async function startPortForwardTunnel({
         ws.send(chunk, (err) => {
           if (err) {
             log(`local->ws send failed: ${err.message}`);
-            return;
           }
+          // Always resume: returning on error left the local socket paused
+          // forever, deadlocking the tunnel.
           localSocket.resume();
         });
       });

@@ -60,7 +60,7 @@ export function ModalBackdrop({
       tabIndex={-1}
       onFocus={focus.onFocus}
       onKeyDown={focus.onKeyDown}
-      className={`fixed inset-0 flex items-center justify-center outline-none ${
+      className={`fixed inset-0 flex items-center justify-center overflow-y-auto p-4 outline-none ${
         elevated ? "z-[70]" : "z-60"
       }`}
     >
@@ -68,7 +68,7 @@ export function ModalBackdrop({
         onClick={handleClick}
         className="fixed inset-0 bg-black opacity-60"
       />
-      <div className="relative">{children}</div>
+      <div className="relative my-auto">{children}</div>
     </div>,
     document.body,
   );

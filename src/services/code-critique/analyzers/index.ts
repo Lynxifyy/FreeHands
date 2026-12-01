@@ -86,9 +86,15 @@ function analyzeHtml(input: AnalyzeInput): CritiqueIssue[] {
   const issues: CritiqueIssue[] = [];
   const stack: { tag: string; index: number }[] = [];
   const tagPattern = /<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>/g;
+  // Tags inside <script>, <style> and comments are text, not structure. Mask
+  // them with spaces so offsets (and therefore reported lines) stay stable.
+  const masked = input.content
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => " ".repeat(m.length))
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, (m) => " ".repeat(m.length))
+    .replace(/<!--[\s\S]*?-->/g, (m) => " ".repeat(m.length));
 
   let match: RegExpExecArray | null;
-  while ((match = tagPattern.exec(input.content)) !== null) {
+  while ((match = tagPattern.exec(masked)) !== null) {
     const [raw, tag, selfClosing] = match;
     const name = tag.toLowerCase();
     if (raw.startsWith("</")) {
@@ -275,9 +281,13 @@ function analyzeKotlin(input: AnalyzeInput): CritiqueIssue[] {
     /\bfun\s+\w+[^({]*\([^)]*\)\s*(?::\s*[\w<>.?]+)?\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = functionPattern.exec(input.content)) !== null) {
+    // Only the annotation lines immediately above the function count: a
+    // single @Composable at the top of the file must not exempt every later
+    // function.
     const before = input.content.slice(0, match.index);
-    const lastAnnotation = before.lastIndexOf("@Composable");
-    const hasAnnotation = lastAnnotation !== -1;
+    const annotationBlock =
+      /(?:^|\n)((?:[ \t]*@[\w.]+(?:\([^)]*\))?[ \t]*\r?\n\s*)+)$/.exec(before);
+    const hasAnnotation = /@Composable\b/.test(annotationBlock?.[1] ?? "");
     const end = match.index + match[0].length;
     const body = input.content.slice(end, end + 400);
     if (!hasAnnotation && composableCall.test(body)) {

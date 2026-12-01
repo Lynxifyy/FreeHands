@@ -3,6 +3,15 @@
  * @param conversationUrl The conversation URL containing host/port (e.g., "http://localhost:3000/api/conversations/123")
  * @returns Base host (e.g., "localhost:3000") or window.location.host as fallback
  */
+/** `location.hostname` is absent in some shims; parse `host` without splitting IPv6 brackets. */
+function hostnameFromHost(host: string): string {
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]");
+    return end === -1 ? host : host.slice(0, end + 1);
+  }
+  return host.split(":")[0];
+}
+
 function extractBaseHost(conversationUrl: string | null | undefined): string {
   if (conversationUrl && !conversationUrl.startsWith("/")) {
     try {
@@ -11,14 +20,18 @@ function extractBaseHost(conversationUrl: string | null | undefined): string {
       // use the browser's hostname with the conversation URL's port
       const urlHostname = url.hostname;
       const browserHostname =
-        window.location.hostname ?? window.location.host?.split(":")[0];
+        window.location.hostname ??
+        (window.location.host ? hostnameFromHost(window.location.host) : "");
+      const isLoopback = (host: string) =>
+        host === "localhost" || host === "127.0.0.1" || host === "[::1]";
       if (
         browserHostname &&
-        (urlHostname === "localhost" || urlHostname === "127.0.0.1") &&
-        browserHostname !== "localhost" &&
-        browserHostname !== "127.0.0.1"
+        isLoopback(urlHostname) &&
+        !isLoopback(browserHostname)
       ) {
-        return `${browserHostname}:${url.port}`;
+        // `url.port` is empty for an implicit 80/443; joining it blindly
+        // produced `host:` and made `new WebSocket()` throw.
+        return url.port ? `${browserHostname}:${url.port}` : browserHostname;
       }
       return url.host; // e.g., "localhost:3000"
     } catch {

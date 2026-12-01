@@ -153,16 +153,29 @@ export function Sidebar() {
     },
     [collapsed, setCollapsed],
   );
+  const collapseTimeoutRef = React.useRef<number | null>(null);
   const handleCollapse = React.useCallback(() => {
     setCollapsedRailHovered(false);
     suppressCollapsedExpandRef.current = true;
     refreshCollapsedExpandGate();
     setCollapsed(true);
-    window.setTimeout(() => {
+    if (collapseTimeoutRef.current !== null) {
+      window.clearTimeout(collapseTimeoutRef.current);
+    }
+    collapseTimeoutRef.current = window.setTimeout(() => {
+      collapseTimeoutRef.current = null;
       suppressCollapsedExpandRef.current = false;
       refreshCollapsedExpandGate();
     }, 250);
   }, [setCollapsed]);
+  React.useEffect(
+    () => () => {
+      if (collapseTimeoutRef.current !== null) {
+        window.clearTimeout(collapseTimeoutRef.current);
+      }
+    },
+    [],
+  );
   const showCollapsedExpandButton =
     collapsed && collapsedRailHovered && !suppressCollapsedExpandRef.current;
 
@@ -239,7 +252,10 @@ export function Sidebar() {
           <aside
             aria-label={t(I18nKey.SIDEBAR$NAVIGATION_LABEL)}
             data-testid="sidebar-mobile-drawer"
+            role="dialog"
+            aria-modal="true"
             aria-hidden={!mobileDrawerVisible}
+            inert={!mobileDrawerVisible}
             className={cn(
               "fixed inset-y-0 left-0 z-50 flex min-h-0 w-[min(300px,85vw)] flex-col bg-canvas-base",
               "border-r border-border pb-2 pl-2.5 pr-0 md:hidden",

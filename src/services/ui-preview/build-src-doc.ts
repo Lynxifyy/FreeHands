@@ -52,6 +52,13 @@ function isFullHtmlDocument(content: string): boolean {
   return /<!doctype\s+html|<html[\s>]/i.test(content);
 }
 
+function toBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
 /**
  * Insert a `<base>` into an authored HTML document. A full document keeps its
  * own markup; we only add the tag so relative assets resolve in the sandbox.
@@ -59,14 +66,16 @@ function isFullHtmlDocument(content: string): boolean {
  */
 function injectBaseHref(html: string, baseHref?: string | null): string {
   if (!baseHref) return html;
-  if (/<base[\s>]/i.test(html)) return html;
+  if (/<base(?:\s[^>]*)?>/i.test(html)) return html;
   const tag = baseTag(baseHref);
-  if (/<head[^>]*>/i.test(html)) {
-    return html.replace(/<head[^>]*>/i, (head) => `${head}${tag}`);
+  // `<head(?:\s[^>]*)?>` — a bare `<head[^>]*>` also matches `<header>`, which
+  // would inject the base tag into the body of a document that has no head.
+  if (/<head(?:\s[^>]*)?>/i.test(html)) {
+    return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${tag}`);
   }
-  if (/<html[^>]*>/i.test(html)) {
+  if (/<html(?:\s[^>]*)?>/i.test(html)) {
     return html.replace(
-      /<html[^>]*>/i,
+      /<html(?:\s[^>]*)?>/i,
       (htmlTag) => `${htmlTag}<head>${tag}</head>`,
     );
   }
@@ -94,8 +103,13 @@ export function buildPreviewSrcDoc({
         ? injectBaseHref(content, baseHref)
         : documentShell(content, baseHref);
     case "svg":
+      // Render through an <img>: SVG loaded as an image cannot execute
+      // <script>, on* handlers, or <foreignObject> content. Interpolating the
+      // raw markup let an untrusted SVG run script in the preview frame.
       return documentShell(
-        `<div style="display:flex;align-items:center;justify-content:center;min-height:80vh">${content}</div>`,
+        `<div style="display:flex;align-items:center;justify-content:center;min-height:80vh"><img alt="SVG preview" style="max-width:100%;height:auto" src="data:image/svg+xml;base64,${toBase64(
+          content,
+        )}" /></div>`,
         baseHref,
       );
     case "xml": {

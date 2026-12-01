@@ -31,6 +31,20 @@ describe("detectLanguage", () => {
 });
 
 describe("analyzeCode — HTML", () => {
+  it("ignores tag-shaped text inside script and style blocks", () => {
+    const issues = analyzeCode({
+      path: "index.html",
+      content: `<div>
+  <script>const tpl = "<span>";</script>
+  <style>.x::after { content: "</div>"; }</style>
+</div>`,
+      language: "html",
+    });
+
+    expect(rules(issues)).not.toContain("html/unexpected-close-tag");
+    expect(rules(issues)).not.toContain("html/mismatched-tag");
+  });
+
   it("flags an unclosed element as an error", () => {
     const issues = analyzeCode({
       path: "index.html",
@@ -147,6 +161,23 @@ describe("analyzeCode — Kotlin / Compose", () => {
     const issues = analyzeCode({
       path: "app/MainActivity.kt",
       content: `fun buildUi() {
+  Column { Text("hi") }
+}`,
+      language: "kotlin",
+    });
+
+    expect(rules(issues)).toContain("kotlin/composable-without-annotation");
+  });
+
+  it("does not exempt later functions because an earlier one is @Composable", () => {
+    const issues = analyzeCode({
+      path: "app/MainActivity.kt",
+      content: `@Composable
+fun Header() {
+  Text("title")
+}
+
+fun buildUi() {
   Column { Text("hi") }
 }`,
       language: "kotlin",

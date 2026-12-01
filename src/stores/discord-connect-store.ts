@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 
 export interface DiscordConnectRequest {
   conversationId: string;
@@ -35,7 +36,7 @@ export const useDiscordConnectStore = create<
     }),
     {
       name: "openhands-pending-discord-connects",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state): DiscordConnectState => ({
         requests: state.requests,
       }),

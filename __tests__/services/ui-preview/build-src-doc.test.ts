@@ -30,8 +30,21 @@ describe("buildPreviewSrcDoc", () => {
       content: '<svg viewBox="0 0 10 10"><circle r="5" /></svg>',
     });
 
-    expect(html).toContain("<circle");
+    // The SVG is embedded as an image so any script it contains stays inert.
+    const match = /src="data:image\/svg\+xml;base64,([^"]+)"/.exec(html);
+    expect(match).not.toBeNull();
+    const decoded = Buffer.from(match![1], "base64").toString("utf8");
+    expect(decoded).toContain("<circle");
     expect(html).toContain("display:flex");
+  });
+
+  it("does not execute script embedded in an SVG", () => {
+    const html = buildPreviewSrcDoc({
+      format: "svg",
+      content: '<svg><script>alert(1)</script><circle r="5" /></svg>',
+    });
+
+    expect(html).not.toContain("<script>alert(1)</script>");
   });
 
   it("transforms an XML layout and lists its warnings", () => {

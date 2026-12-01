@@ -200,7 +200,7 @@ export const patchConversationInCache = (
   queryClient.setQueriesData<{
     pages: Array<{ items: AppConversation[] }>;
   }>({ queryKey: ["user", "conversations"] }, (oldData) => {
-    if (!oldData) return oldData;
+    if (!oldData || !Array.isArray(oldData.pages)) return oldData;
     return {
       ...oldData,
       pages: oldData.pages.map((page) => ({
@@ -211,6 +211,34 @@ export const patchConversationInCache = (
       })),
     };
   });
+};
+
+/**
+ * Drop a conversation from the paginated list cache and clear its single-item
+ * query. Mutations that optimistically delete a conversation used to write to
+ * a bare `["user", "conversations"]` key that no observer reads; the list is
+ * actually an infinite query whose data is `{ pages: [{ items }] }`.
+ */
+export const removeConversationFromCache = (
+  queryClient: QueryClient,
+  conversationId: string,
+): void => {
+  queryClient.setQueriesData<{
+    pages: Array<{ items: AppConversation[] }>;
+  }>({ queryKey: ["user", "conversations"] }, (oldData) => {
+    if (!oldData || !Array.isArray(oldData.pages)) return oldData;
+    return {
+      ...oldData,
+      pages: oldData.pages.map((page) => ({
+        ...page,
+        items: page.items.filter((conv) => conv.id !== conversationId),
+      })),
+    };
+  });
+  queryClient.setQueriesData<AppConversation | null>(
+    { queryKey: ["user", "conversation", conversationId] },
+    () => null,
+  );
 };
 
 export const updateConversationExecutionStatusInCache = (

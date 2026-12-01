@@ -148,7 +148,7 @@ function extractFunctionBodies(src: string): string {
   return bodies.length > 0 ? bodies.join("\n") : src;
 }
 
-const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_.]*/;
+const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_.]*/y;
 
 function parseBody(text: string): ComposeNode[] {
   const nodes: ComposeNode[] = [];
@@ -170,7 +170,8 @@ function parseBody(text: string): ComposeNode[] {
       i += 2;
       continue;
     }
-    const identifier = IDENTIFIER.exec(text.slice(i));
+    IDENTIFIER.lastIndex = i;
+    const identifier = IDENTIFIER.exec(text);
     if (!identifier) {
       i += 1;
       continue;
@@ -235,8 +236,10 @@ function dpToPx(value: string): string {
 }
 
 function namedOrPositionalSpacing(spec: string): string {
+  const padded = /^PaddingValues\(([\s\S]*)\)$/.exec(spec.trim());
+  const inner = padded ? padded[1] : spec;
   // Positional form `padding(16.dp)` applies to all sides.
-  if (!spec.includes("=")) return `padding:${dpToPx(spec)}`;
+  if (!inner.includes("=")) return `padding:${dpToPx(inner)}`;
   const sides: string[] = [];
   const map: Record<string, string> = {
     horizontal: "padding-inline",
@@ -246,7 +249,7 @@ function namedOrPositionalSpacing(spec: string): string {
     top: "padding-top",
     bottom: "padding-bottom",
   };
-  for (const part of spec.split(",")) {
+  for (const part of inner.split(",")) {
     const [key, value] = part.split("=").map((piece) => piece.trim());
     const css = map[key];
     if (css && value) sides.push(`${css}:${dpToPx(value)}`);
@@ -257,10 +260,16 @@ function namedOrPositionalSpacing(spec: string): string {
 function modifierStyle(args: string): string {
   const styles: string[] = [];
 
-  const padding = /\.padding\(\s*([^)]*)\)/.exec(args);
-  if (padding) {
-    const spacing = namedOrPositionalSpacing(padding[1]);
-    if (spacing) styles.push(spacing);
+  // PaddingValues(...) nests parentheses; a `[^)]*` capture stopped at the
+  // inner `)`, losing every named side after it.
+  const paddingStart = args.indexOf(".padding(");
+  if (paddingStart !== -1) {
+    const open = paddingStart + ".padding".length;
+    const end = skipBalanced(args, open, "(", ")");
+    if (end > open) {
+      const spacing = namedOrPositionalSpacing(args.slice(open + 1, end - 1));
+      if (spacing) styles.push(spacing);
+    }
   }
 
   if (/\.fillMaxWidth\(/.test(args)) styles.push("width:100%");

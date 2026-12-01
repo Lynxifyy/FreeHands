@@ -155,7 +155,12 @@ function UiPreviewPanel() {
           data-testid="ui-preview-refresh"
           aria-label={t(I18nKey.UI_PREVIEW$REFRESH)}
           title={t(I18nKey.UI_PREVIEW$REFRESH)}
-          onClick={() => conversationId && bumpRefresh(conversationId)}
+          onClick={() => {
+            if (!conversationId) return;
+            bumpRefresh(conversationId);
+            // srcdoc previews have no URL to cache-bust; refetch and remount.
+            void query.refetch?.();
+          }}
           className="shrink-0 rounded p-1 text-muted hover:text-contrast"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden />
@@ -202,6 +207,7 @@ function UiPreviewPanel() {
               />
             ) : srcDoc !== null ? (
               <iframe
+                key={effectiveToken}
                 data-testid="ui-preview-frame"
                 title={target.path}
                 sandbox={allowScripts ? "allow-scripts" : ""}

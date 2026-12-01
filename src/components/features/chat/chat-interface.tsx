@@ -489,16 +489,28 @@ export function ChatInterface({
     maybeLoadOlderRef.current(target);
   }, [renderableEvents.length, hasMoreOlderEvents]);
 
-  // Create a ScrollProvider with the scroll hook values
-  const scrollProviderValue = {
-    scrollRef,
-    autoScroll,
-    setAutoScroll,
-    scrollDomToBottom,
-    hitBottom,
-    setHitBottom,
-    onChatBodyScroll,
-  };
+  // Create a ScrollProvider with the scroll hook values. Memoized so every
+  // message consumer does not re-render on unrelated ChatInterface state.
+  const scrollProviderValue = React.useMemo(
+    () => ({
+      scrollRef,
+      autoScroll,
+      setAutoScroll,
+      scrollDomToBottom,
+      hitBottom,
+      setHitBottom,
+      onChatBodyScroll,
+    }),
+    [
+      scrollRef,
+      autoScroll,
+      setAutoScroll,
+      scrollDomToBottom,
+      hitBottom,
+      setHitBottom,
+      onChatBodyScroll,
+    ],
+  );
 
   // Get server status indicator props
   const isStartingStatus =

@@ -1,10 +1,6 @@
-import {
-  useMutation,
-  useQueryClient,
-  type QueryKey,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { patchConversationInCache } from "./conversation-mutation-utils";
 
 export const useUpdateConversationTags = () => {
   const queryClient = useQueryClient();
@@ -20,57 +16,34 @@ export const useUpdateConversationTags = () => {
       ),
     onMutate: async (variables) => {
       // The active conversation is cached under a prefix-extended key
-      // (`["user", "conversation", id, backendId, orgId]`) by
-      // `useUserConversation`. Cancel/snapshot/update via the prefix so the
-      // optimistic change actually reaches the rendered query, not a stale
-      // 3-element key that no observer ever reads.
-      const prefix: QueryKey = [
+      // (`["user", "conversation", id, backendId, orgId]`) and the list is a
+      // paginated infinite query. Prefix-match both so the optimistic change
+      // reaches what is actually rendered.
+      const prefix = [
         "user",
         "conversation",
         variables.conversationId,
-      ];
+      ] as const;
       await queryClient.cancelQueries({ queryKey: prefix });
       await queryClient.cancelQueries({ queryKey: ["user", "conversations"] });
 
-      const previousEntries = queryClient.getQueriesData<
-        AppConversation | null | undefined
-      >({ queryKey: prefix });
-      const previousConversations = queryClient.getQueryData([
-        "user",
-        "conversations",
-      ]);
+      const previousEntries = [
+        ...queryClient.getQueriesData({ queryKey: prefix }),
+        ...queryClient.getQueriesData({
+          queryKey: ["user", "conversations"],
+        }),
+      ];
 
-      queryClient.setQueriesData<AppConversation | null | undefined>(
-        { queryKey: prefix },
-        (old) => (old ? { ...old, tags: variables.tags } : old),
-      );
+      patchConversationInCache(queryClient, variables.conversationId, {
+        tags: variables.tags,
+      });
 
-      queryClient.setQueryData(
-        ["user", "conversations"],
-        (
-          old:
-            | { id: string; tags?: Record<string, string> | null }[]
-            | undefined,
-        ) =>
-          old?.map((conv) =>
-            conv.id === variables.conversationId
-              ? { ...conv, tags: variables.tags }
-              : conv,
-          ),
-      );
-
-      return { previousEntries, previousConversations };
+      return { previousEntries };
     },
     onError: (err, variables, context) => {
       context?.previousEntries.forEach(([key, data]) => {
         queryClient.setQueryData(key, data);
       });
-      if (context?.previousConversations) {
-        queryClient.setQueryData(
-          ["user", "conversations"],
-          context.previousConversations,
-        );
-      }
     },
     onSettled: (data, error, variables) => {
       // Invalidate and refetch the conversation list to show the updated tags

@@ -167,6 +167,7 @@ export const useEventStore = create<EventState>()((set) => ({
       const events = [...state.events];
       let uiEvents = [...state.uiEvents];
       let added = false;
+      let needsSort = false;
 
       for (const event of incoming) {
         const eventId = getEventId(event);
@@ -177,6 +178,12 @@ export const useEventStore = create<EventState>()((set) => ({
           if (eventId !== undefined) {
             eventIds.add(eventId);
           }
+          if (
+            !needsSort &&
+            (needsSorting(events, event) || needsSorting(uiEvents, event))
+          ) {
+            needsSort = true;
+          }
           events.push(event);
           uiEvents = handleEventForUI(event, uiEvents);
         }
@@ -186,12 +193,14 @@ export const useEventStore = create<EventState>()((set) => ({
         return state;
       }
 
-      return sortEventState({
+      const next = {
         ...state,
         events,
         eventIds,
         uiEvents,
-      });
+      };
+      // A batch that arrives in order needs no O(N log N) re-sort.
+      return needsSort ? sortEventState(next) : next;
     }),
   clearEvents: () =>
     set(() => ({

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import { patchConversationInCache } from "./conversation-mutation-utils";
 
 export const useUpdateConversation = () => {
   const queryClient = useQueryClient();
@@ -12,37 +13,28 @@ export const useUpdateConversation = () => {
       ),
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey: ["user", "conversations"] });
-      const previousConversations = queryClient.getQueryData([
-        "user",
-        "conversations",
-      ]);
+      await queryClient.cancelQueries({
+        queryKey: ["user", "conversation", variables.conversationId],
+      });
+      const previousEntries = [
+        ...queryClient.getQueriesData({
+          queryKey: ["user", "conversations"],
+        }),
+        ...queryClient.getQueriesData({
+          queryKey: ["user", "conversation", variables.conversationId],
+        }),
+      ];
 
-      queryClient.setQueryData(
-        ["user", "conversations"],
-        (old: { id: string; title: string }[] | undefined) =>
-          old?.map((conv) =>
-            conv.id === variables.conversationId
-              ? { ...conv, title: variables.newTitle }
-              : conv,
-          ),
-      );
+      patchConversationInCache(queryClient, variables.conversationId, {
+        title: variables.newTitle,
+      });
 
-      // Also optimistically update the active conversation query
-      queryClient.setQueryData(
-        ["user", "conversation", variables.conversationId],
-        (old: { title: string } | undefined) =>
-          old ? { ...old, title: variables.newTitle } : old,
-      );
-
-      return { previousConversations };
+      return { previousEntries };
     },
     onError: (err, variables, context) => {
-      if (context?.previousConversations) {
-        queryClient.setQueryData(
-          ["user", "conversations"],
-          context.previousConversations,
-        );
-      }
+      context?.previousEntries.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
     },
     onSettled: (data, error, variables) => {
       // Invalidate and refetch the conversation list to show the updated title

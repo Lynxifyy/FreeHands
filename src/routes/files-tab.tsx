@@ -165,7 +165,6 @@ function FilesTab() {
         <RefreshIcon
           width={12.75}
           height={15}
-          color="#ffffff"
           className={isRefreshing ? "animate-spin" : ""}
         />
       </button>
@@ -186,7 +185,21 @@ function FilesTab() {
           {t(I18nKey.FILES$DISCOVERY_TRUNCATED, { count: paths.length })}
         </p>
       )}
-      {filesQuery.isLoading ? (
+      {filesQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted"
+        >
+          <p>{t(I18nKey.FILES$LOAD_ERROR)}</p>
+          <button
+            type="button"
+            onClick={() => filesQuery.refetch()}
+            className="rounded-[7px] border border-border px-3 py-1 text-foreground hover:bg-interactive-hover"
+          >
+            {t(I18nKey.FILES$REFRESH)}
+          </button>
+        </div>
+      ) : filesQuery.isLoading ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted">
           {t(I18nKey.FILES$LOADING_FILES)}
         </div>

@@ -1,6 +1,6 @@
 import { DiffEditor, Editor, Monaco } from "@monaco-editor/react";
 import React from "react";
-import { editor as editor_t } from "monaco-editor";
+import { editor as editor_t, type IDisposable } from "monaco-editor";
 import { useTranslation } from "react-i18next";
 import {
   LuFileDiff,
@@ -73,7 +73,23 @@ const MONACO_THEME_NAMES: Record<ColorThemeKey, string> = {
   "freehands-dawn": "openhands-diff-light-plus",
 };
 
+/**
+ * Monaco's `defineTheme` only understands hex colors. A raw
+ * `var(--token)` value is silently dropped, so resolve the custom property
+ * (following var() chains) to the concrete color currently applied.
+ */
+function resolveCssColor(value: string, depth = 0): string {
+  if (typeof document === "undefined" || depth > 5) return "";
+  const match = /^var\((--[^,)]+)(?:,\s*([^)]+))?\)$/.exec(value.trim());
+  if (!match) return value.trim();
+  const resolved = getComputedStyle(document.documentElement)
+    .getPropertyValue(match[1])
+    .trim();
+  return resolveCssColor(resolved || match[2] || "", depth + 1);
+}
+
 const beforeMount = (monaco: Monaco) => {
+  const borderColor = resolveCssColor("var(--oh-border-subtle)");
   monaco.editor.defineTheme("openhands-diff-dark", {
     base: "vs-dark",
     inherit: true,
@@ -88,7 +104,7 @@ const beforeMount = (monaco: Monaco) => {
       "diffEditor.removedTextBackground": "#750000AA",
       "diffEditor.insertedLineBackground": "#003f00AA",
       "diffEditor.removedLineBackground": "#5a0000AA",
-      "diffEditor.border": "var(--oh-border-subtle)",
+      "diffEditor.border": borderColor || "#3A3A3A",
       "editorUnnecessaryCode.border": "#00000000",
       "editorUnnecessaryCode.opacity": "rgba(0, 0, 0, 0.467)",
     },
@@ -242,17 +258,40 @@ export function FileDiffViewer({
     setEditorHeight(0);
   }, [isCollapsed, viewMode]);
 
+  // Monaco listeners must be disposed; the mount callbacks can run again when
+  // the editor is remounted, so drop the previous set first.
+  const contentSizeDisposablesRef = React.useRef<IDisposable[]>([]);
+  const replaceContentSizeDisposables = (next: IDisposable[]) => {
+    contentSizeDisposablesRef.current.forEach((disposable) =>
+      disposable.dispose(),
+    );
+    contentSizeDisposablesRef.current = next;
+  };
+  React.useEffect(
+    () => () => {
+      contentSizeDisposablesRef.current.forEach((disposable) =>
+        disposable.dispose(),
+      );
+      contentSizeDisposablesRef.current = [];
+    },
+    [],
+  );
+
   const handleDiffEditorMount = (editor: editor_t.IStandaloneDiffEditor) => {
     diffEditorRef.current = editor;
+    replaceContentSizeDisposables([
+      editor.getOriginalEditor().onDidContentSizeChange(updateEditorHeight),
+      editor.getModifiedEditor().onDidContentSizeChange(updateEditorHeight),
+    ]);
     updateEditorHeight();
-    editor.getOriginalEditor().onDidContentSizeChange(updateEditorHeight);
-    editor.getModifiedEditor().onDidContentSizeChange(updateEditorHeight);
   };
 
   const handleSingleEditorMount = (editor: editor_t.IStandaloneCodeEditor) => {
     singleEditorRef.current = editor;
+    replaceContentSizeDisposables([
+      editor.onDidContentSizeChange(updateSingleEditorHeight),
+    ]);
     updateSingleEditorHeight();
-    editor.onDidContentSizeChange(updateSingleEditorHeight);
   };
 
   const status = (type === "U" ? STATUS_MAP.A : STATUS_MAP[type]) || "?";

@@ -81,9 +81,20 @@ export const useChatInputLogic = ({
     clearMessageRestoreIfEmpty,
   ]);
 
-  // Save current input value when drawer state changes (conversation view only)
+  // Save the current input value when the drawer is toggled — not when the
+  // conversation changes. Including `conversationId` made a conversation
+  // switch overwrite a message queued for the new composer with the previous
+  // composer's text (and re-apply the panel state from the old one).
+  const lastDrawerSyncRef = useRef({
+    conversationId,
+    hasRightPanelToggled,
+  });
   useEffect(() => {
-    if (!conversationId) return;
+    const last = lastDrawerSyncRef.current;
+    const conversationChanged = last.conversationId !== conversationId;
+    lastDrawerSyncRef.current = { conversationId, hasRightPanelToggled };
+    if (!conversationId || conversationChanged) return;
+    if (last.hasRightPanelToggled === hasRightPanelToggled) return;
     if (chatInputRef.current) {
       const currentText = getTextContent(chatInputRef.current);
       setMessageToSend(currentText);

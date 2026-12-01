@@ -14,6 +14,7 @@ confined to that root.
 from __future__ import annotations
 
 import functools
+import ipaddress
 import json
 import os
 import re
@@ -112,7 +113,11 @@ def _workspace() -> Path:
     """Resolve the workspace: explicit override > env > repo root > agent defaults."""
     if _WORKSPACE_OVERRIDE is not None:
         return _WORKSPACE_OVERRIDE
-    env = os.environ.get("FREEFHANDS_WORKSPACE")
+    # Accept the canonical name and the historical misspelling so a host that
+    # sets either one still gets its workspace honoured.
+    env = os.environ.get("FREEHANDS_WORKSPACE") or os.environ.get(
+        "FREEFHANDS_WORKSPACE"
+    )
     if env:
         return Path(env).expanduser().resolve()
     here = Path(__file__).resolve().parent
@@ -309,7 +314,8 @@ def workspace_info() -> dict[str, Any]:
     return {
         "workspace": str(_workspace()),
         "override": _WORKSPACE_OVERRIDE is not None,
-        "env": os.environ.get("FREEFHANDS_WORKSPACE"),
+        "env": os.environ.get("FREEHANDS_WORKSPACE")
+        or os.environ.get("FREEFHANDS_WORKSPACE"),
     }
 
 
@@ -335,6 +341,8 @@ def git_status() -> dict[str, Any]:
 @mcp.tool()
 def git_diff(ref: str = "", path: str = "", stat: bool = False) -> dict[str, Any]:
     """Show a git diff, optionally for a ref/path or as a stat summary."""
+    if ref.startswith("-"):
+        return {"ok": False, "error": f"Invalid ref: {ref}"}
     args = ["git", "diff"]
     if stat:
         args.append("--stat")
@@ -357,6 +365,8 @@ def git_log(limit: int = 20, path: str = "") -> dict[str, Any]:
 @mcp.tool()
 def git_show(ref: str = "HEAD", stat: bool = True) -> dict[str, Any]:
     """Show a commit (message and, by default, its file stats)."""
+    if ref.startswith("-"):
+        return {"ok": False, "error": f"Invalid ref: {ref}"}
     args = ["git", "show", ref]
     if stat:
         args.append("--stat")
@@ -366,7 +376,8 @@ def git_show(ref: str = "HEAD", stat: bool = True) -> dict[str, Any]:
 @mcp.tool()
 def git_blame(path: str, start: int = 1, end: int = 80) -> dict[str, Any]:
     """Blame a line range of a file."""
-    return _run(["git", "blame", "-L", f"{start},{end}", path])
+    target = _resolve(path, must_exist=True)
+    return _run(["git", "blame", "-L", f"{start},{end}", str(target)])
 
 
 @mcp.tool()
@@ -514,13 +525,16 @@ def code_search(pattern: str, glob: str = "", limit: int = 100) -> dict[str, Any
     """Search file contents with a regular expression."""
     limit = max(1, min(limit, 500))
     if shutil.which("rg"):
-        args = ["rg", "-n", "--no-heading", "--color", "never", "-m", str(limit), pattern]
+        # `-e` + `--` keep a pattern like `--pre=...` from being parsed as a
+        # ripgrep flag (which can execute an arbitrary command).
+        args = ["rg", "-n", "--no-heading", "--color", "never", "-m", str(limit)]
         if glob:
             args.extend(["-g", glob])
+        args.extend(["-e", pattern, "--"])
         return _run(args, timeout=60)
     args = [
         "grep", "-rIn", "--exclude-dir=.git", "--exclude-dir=node_modules",
-        "-m", str(limit), pattern, ".",
+        "-m", str(limit), "-e", pattern, ".",
     ]
     return _run(args, timeout=60)
 
@@ -529,11 +543,20 @@ def code_search(pattern: str, glob: str = "", limit: int = 100) -> dict[str, Any
 def find_files(glob: str = "**/*", limit: int = 200) -> dict[str, Any]:
     """Find files by glob pattern, newest first."""
     limit = max(1, min(limit, 1000))
-    matches = [p for p in _workspace().glob(glob) if p.is_file()]
+    root = _workspace()
+    matches = [
+        p
+        for p in root.glob(glob)
+        if p.is_file()
+        and not any(
+            part in SKIP_DIRS or part.startswith(".git")
+            for part in p.relative_to(root).parts
+        )
+    ]
     matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return {
         "count": len(matches),
-        "files": [str(p.relative_to(_workspace())) for p in matches[:limit]],
+        "files": [str(p.relative_to(root)) for p in matches[:limit]],
     }
 
 
@@ -836,6 +859,67 @@ def yaml_validate(content: str = "", path: str = "") -> dict[str, Any]:
         return {"ok": False, "error": str(exc)}
 
 
+_REDIRECT_CODES = {301, 302, 303, 307, 308}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        return None
+
+
+def _assert_public_http_url(url: str) -> None:
+    """Reject a URL whose host resolves to a non-public address."""
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in {"http", "https"}:
+        raise RuntimeError("Only http:// and https:// URLs are supported")
+    host = parsed.hostname
+    if not host:
+        raise RuntimeError("URL has no host")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise RuntimeError(f"Cannot resolve {host}: {exc}") from exc
+    for info in infos:
+        address = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or ip.is_unspecified
+        ):
+            raise RuntimeError(f"Blocked non-public address: {ip}")
+
+
+def _open_public_url(url: str, method: str, timeout: float):
+    """Open `url` with redirects followed manually so each hop is validated."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    current = url
+    for _ in range(4):
+        _assert_public_http_url(current)
+        request = urllib.request.Request(
+            current,
+            method=method,
+            headers={"user-agent": "FreeHands-CodingTools/1.0"},
+        )
+        try:
+            return opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            location = exc.headers.get("Location")
+            if exc.code not in _REDIRECT_CODES or not location:
+                raise
+            current = urllib.parse.urljoin(current, location)
+            if exc.code == 303:
+                method = "GET"
+    raise RuntimeError("Too many redirects")
+
+
 @mcp.tool()
 def http_probe(url: str, method: str = "GET", timeout: int = 15) -> dict[str, Any]:
     """Probe an HTTP(S) URL and return status, headers, timing and a body preview."""
@@ -844,12 +928,10 @@ def http_probe(url: str, method: str = "GET", timeout: int = 15) -> dict[str, An
     method = method.upper()
     if method not in {"GET", "HEAD"}:
         return {"ok": False, "error": "Only GET and HEAD are supported"}
-    request = urllib.request.Request(
-        url, method=method, headers={"user-agent": "FreeHands-CodingTools/1.0"}
-    )
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=max(1, min(timeout, 60))) as response:
+        response = _open_public_url(url, method, max(1, min(timeout, 60)))
+        try:
             body = response.read(8192) if method == "GET" else b""
             return {
                 "ok": True,
@@ -859,6 +941,8 @@ def http_probe(url: str, method: str = "GET", timeout: int = 15) -> dict[str, An
                 "headers": dict(response.headers),
                 "body_preview": body.decode(errors="replace")[:4000],
             }
+        finally:
+            response.close()
     except urllib.error.HTTPError as exc:
         return {
             "ok": False,

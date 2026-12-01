@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { clearConversationLocalStorage } from "#/utils/conversation-local-storage";
+import { removeConversationFromCache } from "./conversation-mutation-utils";
 
 export const useDeleteConversation = () => {
   const queryClient = useQueryClient();
@@ -11,21 +12,23 @@ export const useDeleteConversation = () => {
         variables.conversationId,
       ),
     onMutate: async (variables) => {
+      // Prefix matches every backend/org paginated cache the sidebar renders.
       await queryClient.cancelQueries({ queryKey: ["user", "conversations"] });
-      const previousConversations = queryClient.getQueryData([
-        "user",
-        "conversations",
-      ]);
+      await queryClient.cancelQueries({
+        queryKey: ["user", "conversation", variables.conversationId],
+      });
+      const previousEntries = [
+        ...queryClient.getQueriesData({
+          queryKey: ["user", "conversations"],
+        }),
+        ...queryClient.getQueriesData({
+          queryKey: ["user", "conversation", variables.conversationId],
+        }),
+      ];
 
-      queryClient.setQueryData(
-        ["user", "conversations"],
-        (old: { conversation_id: string }[] | undefined) =>
-          old?.filter(
-            (conv) => conv.conversation_id !== variables.conversationId,
-          ),
-      );
+      removeConversationFromCache(queryClient, variables.conversationId);
 
-      return { previousConversations };
+      return { previousEntries };
     },
 
     onSuccess: (_, variables) => {
@@ -33,12 +36,9 @@ export const useDeleteConversation = () => {
     },
 
     onError: (err, variables, context) => {
-      if (context?.previousConversations) {
-        queryClient.setQueryData(
-          ["user", "conversations"],
-          context.previousConversations,
-        );
-      }
+      context?.previousEntries.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["user", "conversations"] });

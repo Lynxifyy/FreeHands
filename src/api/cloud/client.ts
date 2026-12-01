@@ -37,7 +37,17 @@ export function createCloudClient(backend?: Backend): CloudClient {
   // SaaS Canvas is frontend-only, so fall back to the selected Cloud host,
   // which exposes the same /api/cloud-proxy endpoint.
   const proxyBaseUrl = agentServerProxyBaseUrl ?? target.host;
-  const proxyHeaders = agentServerProxyBaseUrl ? getAgentServerHeaders() : {};
+  // The local proxy authenticates with the *active local backend's* key, not
+  // the build-time baked one: the user can point Canvas at a different local
+  // server without rebuilding.
+  const activeBackend = getActiveBackend().backend;
+  const proxyHeaders = agentServerProxyBaseUrl
+    ? activeBackend.kind === "local"
+      ? activeBackend.apiKey
+        ? { "X-Session-API-Key": activeBackend.apiKey }
+        : {}
+      : getAgentServerHeaders()
+    : {};
 
   return new CloudClient({
     host: target.host,

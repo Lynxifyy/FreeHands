@@ -49,6 +49,20 @@ const OPENHANDS_TEMPLATE = "openhands";
 /** Shape of a sandbox size slug, e.g. `mars-2vcpu-4gb`. */
 const SANDBOX_SIZE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
+/** Opaque MARS resource ids (sessions, configs) are URL path segments. */
+const RESOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+/**
+ * Validate and encode an id before it becomes a path segment. Ids arrive from
+ * the renderer over IPC; without this `../../v2/account` traverses the API.
+ */
+export function encodeMarsId(value, label) {
+  if (typeof value !== "string" || !RESOURCE_ID.test(value)) {
+    throw new Error(`Invalid ${label}: ${String(value)}`);
+  }
+  return encodeURIComponent(value);
+}
+
 /**
  * Flat agents.yaml for an OpenHands agent. `template` must stay explicit:
  * harness-api has no agent kind that derives an OpenHands sandbox template,
@@ -213,7 +227,7 @@ export function createMarsApiClient({
 
     /** @param {{ signal?: AbortSignal }} [options] */
     async getSession(sessionId, { signal } = {}) {
-      const body = await request("GET", `${SESSIONS_PATH}/${sessionId}`, {
+      const body = await request("GET", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}`, {
         signal,
       });
       return body?.session ?? null;
@@ -248,7 +262,7 @@ export function createMarsApiClient({
 
     /** Full config, including the parsed `manifest` the list omits. */
     async getAgentConfig(configId) {
-      const body = await request("GET", `${CONFIGS_PATH}/${configId}`);
+      const body = await request("GET", `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}`);
       return body?.config ?? null;
     },
 
@@ -260,7 +274,7 @@ export function createMarsApiClient({
     async listConfigSessions(configId, { pageSize, pageToken, status } = {}) {
       const body = await request(
         "GET",
-        `${CONFIGS_PATH}/${configId}${CONFIG_SESSIONS_SUBPATH}`,
+        `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}${CONFIG_SESSIONS_SUBPATH}`,
         { query: { page_size: pageSize, page_token: pageToken, status } },
       );
       return {
@@ -293,12 +307,12 @@ export function createMarsApiClient({
     },
 
     async pauseSession(sessionId) {
-      await request("POST", `${SESSIONS_PATH}/${sessionId}/pause`);
+      await request("POST", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/pause`);
     },
 
     /** @param {{ signal?: AbortSignal }} [options] */
     async resumeSession(sessionId, { signal } = {}) {
-      await request("POST", `${SESSIONS_PATH}/${sessionId}/resume`, {
+      await request("POST", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/resume`, {
         signal,
       });
     },
@@ -309,7 +323,7 @@ export function createMarsApiClient({
      * holds the session (retry later); 423 for a staff-locked session.
      */
     async destroySession(sessionId) {
-      await request("DELETE", `${SESSIONS_PATH}/${sessionId}`);
+      await request("DELETE", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}`);
     },
 
     /**
@@ -318,7 +332,7 @@ export function createMarsApiClient({
      * but no new ones can be created from the config.
      */
     async deleteAgentConfig(configId) {
-      await request("DELETE", `${CONFIGS_PATH}/${configId}`);
+      await request("DELETE", `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}`);
     },
 
     /**

@@ -90,6 +90,9 @@ export const useSaveSettings = (
       await saveSettingsMutationFn(settings);
     },
     onSuccess: async () => {
+      // The service caches settings outside React Query; drop it before the
+      // refetch or the next read can serve the pre-save values.
+      SettingsService.invalidateCache();
       await queryClient.invalidateQueries({
         queryKey: SETTINGS_QUERY_KEYS.byScope(scope),
       });

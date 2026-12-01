@@ -398,6 +398,8 @@ function createMainWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      // The preload only needs `electron`, so keep it inside the sandbox.
+      sandbox: true,
       // Desktop-shell state and the MARS tunnel bridge (see preload-main.cjs).
       preload: join(__dirname, "preload-main.cjs"),
     },
@@ -449,6 +451,23 @@ function createMainWindow() {
       shell.openExternal(url);
     }
     return { action: "deny" };
+  });
+
+  // Same-tab navigation is the other way a page can escape the app shell.
+  // Without this, an injected link can navigate the main window to an
+  // external origin while it still has `window.marsBridge` exposed by the
+  // preload. Loopback app URLs stay in-app; anything else goes to the system
+  // browser (or is dropped for non-browsable schemes).
+  mainWin.webContents.on("will-navigate", (event, url) => {
+    if (isLoopbackAppUrl(url)) return;
+    event.preventDefault();
+    if (isExternalBrowsableUrl(url)) {
+      shell.openExternal(url);
+    }
+  });
+  mainWin.webContents.on("will-redirect", (event, url) => {
+    if (isLoopbackAppUrl(url)) return;
+    event.preventDefault();
   });
 
   // When the renderer opens a popup (the about:blank above), watch for its

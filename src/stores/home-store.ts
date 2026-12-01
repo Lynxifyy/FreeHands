@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 import { GitRepository } from "#/types/git";
 import { Provider } from "#/types/settings";
 
@@ -59,7 +60,7 @@ export const useHomeStore = create<HomeStore>()(
     }),
     {
       name: "home-store", // unique name for localStorage
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
     },
   ),
 );

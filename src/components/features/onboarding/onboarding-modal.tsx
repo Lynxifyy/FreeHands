@@ -88,6 +88,9 @@ function Slide({ index, currentStep, children }: SlideProps) {
       data-testid={`onboarding-slide-${index}`}
       data-active={isActive}
       aria-hidden={!isActive}
+      // Off-screen steps stay mounted for the slide animation but must not
+      // receive focus or clicks from the keyboard.
+      inert={!isActive}
       // slide offset computed from step index at runtime
       style={{ transform: `translateX(${offsetPct}%)` }}
       className={cn(

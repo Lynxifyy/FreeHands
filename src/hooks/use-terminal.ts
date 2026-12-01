@@ -188,6 +188,8 @@ export const useTerminal = (commands: TerminalCommand[] = []) => {
     return () => {
       isDisposed.current = true;
       terminal.current?.dispose();
+      terminal.current = null;
+      fitAddon.current = null;
       lastCommandIndex.current = 0;
     };
   }, []);
@@ -219,10 +221,14 @@ export const useTerminal = (commands: TerminalCommand[] = []) => {
 
   React.useEffect(() => {
     let resizeObserver: ResizeObserver | null = null;
+    let rafId: number | null = null;
 
     resizeObserver = new ResizeObserver(() => {
-      // Use requestAnimationFrame to debounce resize events and ensure DOM is ready
-      requestAnimationFrame(() => {
+      // Coalesce resize bursts into one fit per frame, and cancel any frame
+      // still pending when the terminal unmounts.
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
         fitTerminalSafely();
       });
     });
@@ -233,6 +239,7 @@ export const useTerminal = (commands: TerminalCommand[] = []) => {
 
     return () => {
       resizeObserver?.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, [fitTerminalSafely]);
 

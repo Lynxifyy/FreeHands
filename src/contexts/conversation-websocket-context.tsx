@@ -608,7 +608,11 @@ export function ConversationWebSocketProvider({
   }, [isLoadingHistoryPlanning, readConversationFile, setPlanContent]);
 
   useEffect(() => {
+    // A new set of sub-conversations is a new connection identity: forget the
+    // successful-connection history for both sockets so a stale banner from
+    // the previous identity is not suppressed or re-shown against the new one.
     hasConnectedRefMain.current = false;
+    hasConnectedRefPlanning.current = false;
     setIsLoadingHistoryPlanning(!!subConversationIds?.length);
     setExpectedEventCountPlanning(null);
     receivedEventCountRefPlanning.current = 0;
@@ -1259,12 +1263,14 @@ export function ConversationWebSocketProvider({
     socket: mainSocket,
     reconnect: reconnectMain,
     disconnect: disconnectMain,
+    getReadyState: getMainReadyState,
   } = useWebSocket(websocketUrl || "", mainWebsocketOptions);
 
   const {
     socket: planningAgentSocket,
     reconnect: reconnectPlanning,
     disconnect: disconnectPlanning,
+    getReadyState: getPlanningReadyState,
   } = useWebSocket(planningAgentWsUrl || "", planningWebsocketOptions);
 
   // Messages submitted on a cloud backend while the target conversation has
@@ -1273,6 +1279,15 @@ export function ConversationWebSocketProvider({
   // conversation and send them when that conversation's socket opens. The
   // caller's optimistic bubble stays in "sending" until the echo lands.
   const heldMessagesRef = useRef(new Map<string, HeldMessage[]>());
+
+  // Messages held for a paused cloud runtime belong to one conversation. Drop
+  // them when the provider switches conversation or unmounts, otherwise they
+  // live for the lifetime of the app.
+  useEffect(() => {
+    const held = heldMessagesRef.current;
+    held.clear();
+    return () => held.clear();
+  }, [conversationId]);
 
   const hasSendingBubble = useCallback(
     (targetConversationId: string, message: SendMessageRequest) => {
@@ -1367,17 +1382,32 @@ export function ConversationWebSocketProvider({
     // the connection-classified message, leaving any unrelated sticky error
     // (e.g. a misconfigured API key) untouched.
     clearConnectionError();
-    if (websocketUrl && mainConnectionState !== "OPEN") {
+    // React connection state lags reality: a socket the OS killed while the
+    // tab was hidden still reports OPEN until its close event lands, and a
+    // burst of pageshow/visibilitychange/resume events sees the same stale
+    // value. Ask the live socket instead, and leave an in-flight handshake
+    // alone so the burst cannot abort it repeatedly.
+    const mainReadyState = getMainReadyState();
+    if (
+      websocketUrl &&
+      mainReadyState !== WebSocket.OPEN &&
+      mainReadyState !== WebSocket.CONNECTING
+    ) {
       reconnectMain();
     }
-    if (planningAgentWsUrl && planningConnectionState !== "OPEN") {
+    const planningReadyState = getPlanningReadyState();
+    if (
+      planningAgentWsUrl &&
+      planningReadyState !== WebSocket.OPEN &&
+      planningReadyState !== WebSocket.CONNECTING
+    ) {
       reconnectPlanning();
     }
   }, [
     websocketUrl,
-    mainConnectionState,
     planningAgentWsUrl,
-    planningConnectionState,
+    getMainReadyState,
+    getPlanningReadyState,
     reconnectMain,
     reconnectPlanning,
     clearConnectionError,
@@ -1437,6 +1467,9 @@ export function ConversationWebSocketProvider({
           if (
             !held.some((entry) => JSON.stringify(entry.message) === serialized)
           ) {
+            // A paused runtime is never guaranteed to come back; keep the
+            // queue bounded instead of growing with every retry.
+            if (held.length >= 20) held.shift();
             held.push({
               message,
               hadBubble: hasSendingBubble(targetConversationId, message),

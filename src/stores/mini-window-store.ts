@@ -42,53 +42,55 @@ function viewport(): { width: number; height: number } {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
-export const useMiniWindowStore = create<MiniWindowState>()((set, get) => ({
+export const useMiniWindowStore = create<MiniWindowState>()((set) => ({
   windows: [],
 
-  open: ({ conversationId, title }) => {
-    const existing = get().windows.find(
-      (entry) => entry.conversationId === conversationId,
-    );
-    if (existing) {
-      set((state) => ({
+  open: ({ conversationId, title }) =>
+    set((state) => {
+      const existing = state.windows.find(
+        (entry) => entry.conversationId === conversationId,
+      );
+      if (existing) {
+        return {
+          windows: [
+            ...state.windows.filter(
+              (entry) => entry.conversationId !== conversationId,
+            ),
+            { ...existing, collapsed: false },
+          ],
+        };
+      }
+
+      // Derive the cascade slot from the state inside the updater so two
+      // opens in the same tick can't stack on identical coordinates.
+      const { width: vw, height: vh } = viewport();
+      const count = state.windows.length;
+      const x = clamp(
+        vw - DEFAULT_WIDTH - 24 - count * CASCADE_STEP,
+        12,
+        Math.max(12, vw - DEFAULT_WIDTH - 12),
+      );
+      const y = clamp(
+        vh - DEFAULT_HEIGHT - 24 - count * CASCADE_STEP,
+        12,
+        Math.max(12, vh - DEFAULT_HEIGHT - 12),
+      );
+
+      return {
         windows: [
-          ...state.windows.filter(
-            (entry) => entry.conversationId !== conversationId,
-          ),
-          { ...existing, collapsed: false },
+          ...state.windows.slice(-(MAX_MINI_WINDOWS - 1)),
+          {
+            conversationId,
+            title,
+            x,
+            y,
+            width: DEFAULT_WIDTH,
+            height: DEFAULT_HEIGHT,
+            collapsed: false,
+          },
         ],
-      }));
-      return;
-    }
-
-    const { width: vw, height: vh } = viewport();
-    const count = get().windows.length;
-    const x = clamp(
-      vw - DEFAULT_WIDTH - 24 - count * CASCADE_STEP,
-      12,
-      Math.max(12, vw - DEFAULT_WIDTH - 12),
-    );
-    const y = clamp(
-      vh - DEFAULT_HEIGHT - 24 - count * CASCADE_STEP,
-      12,
-      Math.max(12, vh - DEFAULT_HEIGHT - 12),
-    );
-
-    set((state) => ({
-      windows: [
-        ...state.windows.slice(-(MAX_MINI_WINDOWS - 1)),
-        {
-          conversationId,
-          title,
-          x,
-          y,
-          width: DEFAULT_WIDTH,
-          height: DEFAULT_HEIGHT,
-          collapsed: false,
-        },
-      ],
-    }));
-  },
+      };
+    }),
 
   close: (conversationId) =>
     set((state) => ({

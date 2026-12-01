@@ -202,9 +202,17 @@ function requestHostname(req) {
 
 /** `http://host[:port]` of the request as the browser sees it. */
 function requestOrigin(req) {
-  const proto =
-    req.headers["x-forwarded-proto"]?.split(",")[0].trim() || "http";
-  return `${proto}://${req.headers.host}`;
+  // Only trust a forwarded scheme we can actually build a URL from; a value
+  // like `javascript:` would otherwise become part of an iframe/link URL.
+  const forwarded = req.headers["x-forwarded-proto"]?.split(",")[0].trim();
+  const proto = forwarded === "https" ? "https" : "http";
+  const host = req.headers.host;
+  // Reject a Host header that is not a plain host[:port] (IPv6 brackets
+  // allowed). It is used to build the proxied session base URL.
+  if (!host || !/^[A-Za-z0-9.\-:[\]]+$/.test(host)) {
+    return `${proto}://localhost`;
+  }
+  return `${proto}://${host}`;
 }
 
 function sessionProxyBase(req, sessionId) {

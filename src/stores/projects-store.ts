@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 
 /** A named group of conversations that share a workspace and agent mode. */
 export interface Project {
@@ -74,7 +75,7 @@ export const useProjectsStore = create<ProjectsState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         projects: state.projects,
         activeProjectId: state.activeProjectId,

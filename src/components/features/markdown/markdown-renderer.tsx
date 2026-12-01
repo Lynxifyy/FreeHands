@@ -186,10 +186,23 @@ const MarkdownBlock = React.memo(MarkdownBlockComponent);
 function useStreamedMarkdownBlocks(text: string, streaming: boolean) {
   const previousRef = React.useRef({ text: "", offsets: [0] });
   const [clock] = React.useState(() => new RevealClock());
+  // StrictMode and concurrent renders can invoke this memo more than once for
+  // the same input; cache the result so the ref/clock side effects run once.
+  const cacheRef = React.useRef<{
+    text: string;
+    streaming: boolean;
+    blocks: { source: string; start: number }[];
+  } | null>(null);
 
   const blocks = React.useMemo(() => {
+    const cached = cacheRef.current;
+    if (cached?.text === text && cached.streaming === streaming) {
+      return cached.blocks;
+    }
     if (!streaming) {
-      return [{ source: text, start: 0 }];
+      const result = [{ source: text, start: 0 }];
+      cacheRef.current = { text, streaming, blocks: result };
+      return result;
     }
     const previous = previousRef.current;
     const isExtension = text.startsWith(previous.text);
@@ -205,10 +218,12 @@ function useStreamedMarkdownBlocks(text: string, streaming: boolean) {
       offsets.push(boundary);
     }
     previousRef.current = { text, offsets };
-    return offsets.map((start, index) => ({
+    const result = offsets.map((start, index) => ({
       source: text.slice(start, offsets[index + 1]),
       start,
     }));
+    cacheRef.current = { text, streaming, blocks: result };
+    return result;
   }, [text, streaming, clock]);
 
   return { blocks, clock: streaming ? clock : undefined };

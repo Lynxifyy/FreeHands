@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 
 interface PinnedConversationsState {
   pinsByBackendId: Record<string, string[]>;
@@ -31,62 +32,69 @@ function getPinsForBackend(
 
 export const usePinnedConversationsStore = create<PinnedConversationsStore>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       ...initialState,
 
-      pinConversation: (backendId, conversationId) => {
-        const current = getPinsForBackend(get().pinsByBackendId, backendId);
-        if (current.includes(conversationId)) {
-          return;
-        }
-        set((state) => ({
-          pinsByBackendId: {
-            ...state.pinsByBackendId,
-            [backendId]: [conversationId, ...current],
-          },
-        }));
-      },
+      pinConversation: (backendId, conversationId) =>
+        set((state) => {
+          const current = getPinsForBackend(state.pinsByBackendId, backendId);
+          if (current.includes(conversationId)) {
+            return state;
+          }
+          return {
+            pinsByBackendId: {
+              ...state.pinsByBackendId,
+              [backendId]: [conversationId, ...current],
+            },
+          };
+        }),
 
-      unpinConversation: (backendId, conversationId) => {
-        const current = getPinsForBackend(get().pinsByBackendId, backendId);
-        if (!current.includes(conversationId)) {
-          return;
-        }
-        set((state) => ({
-          pinsByBackendId: {
-            ...state.pinsByBackendId,
-            [backendId]: current.filter((id) => id !== conversationId),
-          },
-        }));
-      },
+      unpinConversation: (backendId, conversationId) =>
+        set((state) => {
+          const current = getPinsForBackend(state.pinsByBackendId, backendId);
+          if (!current.includes(conversationId)) {
+            return state;
+          }
+          return {
+            pinsByBackendId: {
+              ...state.pinsByBackendId,
+              [backendId]: current.filter((id) => id !== conversationId),
+            },
+          };
+        }),
 
-      togglePin: (backendId, conversationId) => {
-        const current = getPinsForBackend(get().pinsByBackendId, backendId);
-        if (current.includes(conversationId)) {
-          get().unpinConversation(backendId, conversationId);
-        } else {
-          get().pinConversation(backendId, conversationId);
-        }
-      },
+      togglePin: (backendId, conversationId) =>
+        set((state) => {
+          const current = getPinsForBackend(state.pinsByBackendId, backendId);
+          return {
+            pinsByBackendId: {
+              ...state.pinsByBackendId,
+              [backendId]: current.includes(conversationId)
+                ? current.filter((id) => id !== conversationId)
+                : [conversationId, ...current],
+            },
+          };
+        }),
 
-      pruneMissingConversations: (backendId, existingIds) => {
-        const existing = new Set(existingIds);
-        const current = getPinsForBackend(get().pinsByBackendId, backendId);
-        const pruned = current.filter((id) => existing.has(id));
-        if (pruned.length === current.length) {
-          return;
-        }
-        set((state) => ({
-          pinsByBackendId: {
-            ...state.pinsByBackendId,
-            [backendId]: pruned,
-          },
-        }));
-      },
+      pruneMissingConversations: (backendId, existingIds) =>
+        set((state) => {
+          const existing = new Set(existingIds);
+          const current = getPinsForBackend(state.pinsByBackendId, backendId);
+          const pruned = current.filter((id) => existing.has(id));
+          if (pruned.length === current.length) {
+            return state;
+          }
+          return {
+            pinsByBackendId: {
+              ...state.pinsByBackendId,
+              [backendId]: pruned,
+            },
+          };
+        }),
     }),
     {
       name: "pinned-conversations",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state): PinnedConversationsState => ({
         pinsByBackendId: state.pinsByBackendId,
       }),

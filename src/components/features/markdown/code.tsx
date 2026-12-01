@@ -23,7 +23,8 @@ function Code({
   React.HTMLAttributes<HTMLElement> &
   ExtraProps) {
   const colorTheme = useColorTheme();
-  const match = /language-(\w+)/.exec(className || ""); // get the language
+  // `\w` alone truncates identifiers such as c++, c#, objective-c and f#.
+  const match = /language-([\w#+.-]+)/.exec(className || ""); // get the language
   const codeString = String(children).replace(/\n$/, "");
 
   if (!match) {

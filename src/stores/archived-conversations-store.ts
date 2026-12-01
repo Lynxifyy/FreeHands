@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 
 export const ARCHIVED_CONVERSATIONS_STORAGE_KEY = "archived-conversations";
 
@@ -36,37 +37,41 @@ export const useArchivedConversationsStore =
       (set, get) => ({
         ...initialState,
 
-        archiveConversation: (backendId, conversationId) => {
-          const current = getArchivesForBackend(
-            get().archivesByBackendId,
-            backendId,
-          );
-          if (current.includes(conversationId)) {
-            return;
-          }
-          set((state) => ({
-            archivesByBackendId: {
-              ...state.archivesByBackendId,
-              [backendId]: [conversationId, ...current],
-            },
-          }));
-        },
+        archiveConversation: (backendId, conversationId) =>
+          set((state) => {
+            // Read inside the updater so concurrent calls in one tick can't
+            // overwrite each other with a stale snapshot.
+            const current = getArchivesForBackend(
+              state.archivesByBackendId,
+              backendId,
+            );
+            if (current.includes(conversationId)) {
+              return state;
+            }
+            return {
+              archivesByBackendId: {
+                ...state.archivesByBackendId,
+                [backendId]: [conversationId, ...current],
+              },
+            };
+          }),
 
-        removeArchivedConversation: (backendId, conversationId) => {
-          const current = getArchivesForBackend(
-            get().archivesByBackendId,
-            backendId,
-          );
-          if (!current.includes(conversationId)) {
-            return;
-          }
-          set((state) => ({
-            archivesByBackendId: {
-              ...state.archivesByBackendId,
-              [backendId]: current.filter((id) => id !== conversationId),
-            },
-          }));
-        },
+        removeArchivedConversation: (backendId, conversationId) =>
+          set((state) => {
+            const current = getArchivesForBackend(
+              state.archivesByBackendId,
+              backendId,
+            );
+            if (!current.includes(conversationId)) {
+              return state;
+            }
+            return {
+              archivesByBackendId: {
+                ...state.archivesByBackendId,
+                [backendId]: current.filter((id) => id !== conversationId),
+              },
+            };
+          }),
 
         isArchived: (backendId, conversationId) =>
           getArchivesForBackend(get().archivesByBackendId, backendId).includes(
@@ -75,7 +80,7 @@ export const useArchivedConversationsStore =
       }),
       {
         name: ARCHIVED_CONVERSATIONS_STORAGE_KEY,
-        storage: createJSONStorage(() => localStorage),
+        storage: createJSONStorage(() => safeLocalStorage),
         partialize: (state): ArchivedConversationsState => ({
           archivesByBackendId: state.archivesByBackendId,
         }),

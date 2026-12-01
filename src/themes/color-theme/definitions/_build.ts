@@ -83,6 +83,132 @@ function brandTokens(brand: ThemeBrand): ColorThemeDefinition["tokens"] {
   };
 }
 
+/**
+ * Semantic `--oh-*` tokens for a light palette. The base stylesheet defines
+ * these on `:root` with dark values, and they are what `bg-canvas-base`,
+ * `bg-surface`, and `text-foreground` resolve to, so a light theme must
+ * override all of them — otherwise its HeroUI surfaces turn light while its
+ * Tailwind surfaces stay dark. The light scale runs dark (50) to light (950),
+ * the opposite of a dark palette, so these mappings mirror Light+.
+ */
+function lightSemanticTokens(
+  scale: ThemeScale,
+  brand: ThemeBrand,
+): ColorThemeDefinition["tokens"] {
+  const at = (key: keyof ThemeScale) => scale[key];
+  const success = "#0F6B4A";
+  const warning = "#7D4E00";
+  return {
+    ...brandTokens(brand),
+    "--oh-color-base": at("--cool-grey-950"),
+    "--oh-color-base-secondary": at("--cool-grey-925"),
+    "--oh-color-basic": at("--cool-grey-400"),
+    "--oh-color-content": at("--cool-grey-100"),
+    "--oh-color-content-2": at("--cool-grey-50"),
+    "--oh-color-tertiary": at("--cool-grey-900"),
+    "--oh-color-tertiary-light": at("--cool-grey-300"),
+    "--oh-background": at("--cool-grey-950"),
+    "--oh-foreground": at("--cool-grey-100"),
+    "--oh-contrast": at("--cool-grey-100"),
+    "--oh-contrast-foreground": at("--cool-grey-950"),
+    "--oh-surface": at("--cool-grey-925"),
+    "--oh-surface-foreground": at("--cool-grey-100"),
+    "--oh-surface-raised": at("--cool-grey-900"),
+    // "Deep" means a stronger tint than the surface, not the lightest step.
+    "--oh-surface-deep": at("--cool-grey-800"),
+    "--oh-overlay": at("--cool-grey-950"),
+    "--oh-overlay-foreground": at("--cool-grey-100"),
+    "--oh-modal-title-foreground": at("--cool-grey-100"),
+    "--oh-muted": at("--cool-grey-400"),
+    "--oh-text-secondary": at("--cool-grey-300"),
+    "--oh-text-tertiary": at("--cool-grey-400"),
+    "--oh-text-dim": at("--cool-grey-500"),
+    "--oh-text-subtle": at("--cool-grey-600"),
+    "--oh-interactive-hover": at("--cool-grey-900"),
+    "--oh-interactive-hover-low": at("--cool-grey-925"),
+    "--oh-interactive-active": at("--cool-grey-900"),
+    // A selected row is a light tint of the brand, never a dark grey step.
+    "--oh-interactive-selected": "#F9E2DA",
+    "--oh-context-window-foreground": at("--cool-grey-100"),
+    "--oh-context-window-track-weight": "52%",
+    "--oh-default": at("--cool-grey-800"),
+    "--oh-default-foreground": at("--cool-grey-100"),
+    "--oh-segment": at("--cool-grey-925"),
+    "--oh-segment-foreground": at("--cool-grey-100"),
+    "--oh-accent-foreground": "#FFFFFF",
+    "--oh-border": at("--cool-grey-700"),
+    "--oh-border-input": at("--cool-grey-600"),
+    "--oh-border-subtle": at("--cool-grey-800"),
+    "--oh-separator": at("--cool-grey-800"),
+    "--oh-bg-dark": at("--cool-grey-950"),
+    "--oh-bg-light": at("--cool-grey-925"),
+    "--oh-bg-input": at("--cool-grey-950"),
+    "--oh-bg-workspace": at("--cool-grey-975"),
+    "--oh-bg-editor-sidebar": at("--cool-grey-925"),
+    "--oh-bg-editor-active": at("--cool-grey-900"),
+    "--oh-border-editor-sidebar": at("--cool-grey-700"),
+    "--oh-text-editor-base": at("--cool-grey-500"),
+    "--oh-text-editor-active": at("--cool-grey-100"),
+    "--oh-success": success,
+    "--oh-success-foreground": "#FFFFFF",
+    "--oh-warning": warning,
+    "--oh-warning-foreground": at("--cool-grey-50"),
+    "--oh-danger": brand.danger ?? "#C0282D",
+    "--oh-danger-foreground": "#FFFFFF",
+    "--oh-feedback-error": brand.danger ?? "#C0282D",
+    "--oh-feedback-success": success,
+    "--oh-feedback-warning": warning,
+    "--oh-status-success": success,
+    "--oh-status-error": brand.statusError ?? "#C0282D",
+  };
+}
+
+/**
+ * HeroUI channel map for a scale where 50 is the darkest ink and 950 the
+ * lightest surface (the layout both light and dark palettes use here). A
+ * light theme only differs in the semantic `--oh-*` tokens, not in how the
+ * grey scale maps onto HeroUI's background/foreground/content families.
+ */
+function herouiFromScale(
+  hsl: (key: keyof ThemeScale) => string,
+): ColorThemeDefinition["heroui"] {
+  return {
+    "--heroui-background": hsl("--cool-grey-950"),
+    "--heroui-background-foreground": hsl("--cool-grey-50"),
+    "--heroui-foreground-50": hsl("--cool-grey-975"),
+    "--heroui-foreground-100": hsl("--cool-grey-950"),
+    "--heroui-foreground-200": hsl("--cool-grey-900"),
+    "--heroui-foreground-300": hsl("--cool-grey-800"),
+    "--heroui-foreground-400": hsl("--cool-grey-700"),
+    "--heroui-foreground-500": hsl("--cool-grey-600"),
+    "--heroui-foreground-600": hsl("--cool-grey-500"),
+    "--heroui-foreground-700": hsl("--cool-grey-400"),
+    "--heroui-foreground-800": hsl("--cool-grey-300"),
+    "--heroui-foreground-900": hsl("--cool-grey-200"),
+    "--heroui-foreground": hsl("--cool-grey-300"),
+    "--heroui-content1": hsl("--cool-grey-925"),
+    "--heroui-content1-foreground": hsl("--cool-grey-100"),
+    "--heroui-content2": hsl("--cool-grey-900"),
+    "--heroui-content2-foreground": hsl("--cool-grey-100"),
+    "--heroui-content3": hsl("--cool-grey-800"),
+    "--heroui-content3-foreground": hsl("--cool-grey-200"),
+    "--heroui-content4": hsl("--cool-grey-700"),
+    "--heroui-content4-foreground": hsl("--cool-grey-300"),
+    "--heroui-default-50": hsl("--cool-grey-975"),
+    "--heroui-default-100": hsl("--cool-grey-950"),
+    "--heroui-default-200": hsl("--cool-grey-900"),
+    "--heroui-default-300": hsl("--cool-grey-800"),
+    "--heroui-default-400": hsl("--cool-grey-700"),
+    "--heroui-default-500": hsl("--cool-grey-600"),
+    "--heroui-default-600": hsl("--cool-grey-500"),
+    "--heroui-default-700": hsl("--cool-grey-400"),
+    "--heroui-default-800": hsl("--cool-grey-300"),
+    "--heroui-default-900": hsl("--cool-grey-200"),
+    "--heroui-default-foreground": hsl("--cool-grey-50"),
+    "--heroui-default": hsl("--cool-grey-700"),
+  };
+}
+
 /** Build a dark theme: HeroUI's channels are derived from the scale. */
 export function createDarkTheme({
   label,
@@ -96,45 +222,11 @@ export function createDarkTheme({
     appearance: "dark",
     scale,
     tokens: brandTokens(brand),
-    heroui: {
-      "--heroui-background": hsl("--cool-grey-950"),
-      "--heroui-background-foreground": hsl("--cool-grey-50"),
-      "--heroui-foreground-50": hsl("--cool-grey-975"),
-      "--heroui-foreground-100": hsl("--cool-grey-950"),
-      "--heroui-foreground-200": hsl("--cool-grey-900"),
-      "--heroui-foreground-300": hsl("--cool-grey-800"),
-      "--heroui-foreground-400": hsl("--cool-grey-700"),
-      "--heroui-foreground-500": hsl("--cool-grey-600"),
-      "--heroui-foreground-600": hsl("--cool-grey-500"),
-      "--heroui-foreground-700": hsl("--cool-grey-400"),
-      "--heroui-foreground-800": hsl("--cool-grey-300"),
-      "--heroui-foreground-900": hsl("--cool-grey-200"),
-      "--heroui-foreground": hsl("--cool-grey-300"),
-      "--heroui-content1": hsl("--cool-grey-925"),
-      "--heroui-content1-foreground": hsl("--cool-grey-100"),
-      "--heroui-content2": hsl("--cool-grey-900"),
-      "--heroui-content2-foreground": hsl("--cool-grey-100"),
-      "--heroui-content3": hsl("--cool-grey-800"),
-      "--heroui-content3-foreground": hsl("--cool-grey-200"),
-      "--heroui-content4": hsl("--cool-grey-700"),
-      "--heroui-content4-foreground": hsl("--cool-grey-300"),
-      "--heroui-default-50": hsl("--cool-grey-975"),
-      "--heroui-default-100": hsl("--cool-grey-950"),
-      "--heroui-default-200": hsl("--cool-grey-900"),
-      "--heroui-default-300": hsl("--cool-grey-800"),
-      "--heroui-default-400": hsl("--cool-grey-700"),
-      "--heroui-default-500": hsl("--cool-grey-600"),
-      "--heroui-default-600": hsl("--cool-grey-500"),
-      "--heroui-default-700": hsl("--cool-grey-400"),
-      "--heroui-default-800": hsl("--cool-grey-300"),
-      "--heroui-default-900": hsl("--cool-grey-200"),
-      "--heroui-default-foreground": hsl("--cool-grey-50"),
-      "--heroui-default": hsl("--cool-grey-700"),
-    },
+    heroui: herouiFromScale(hsl),
   };
 }
 
-/** Build a light theme: the HeroUI scales run the other way. */
+/** Build a light theme: same scale orientation, light semantic tokens. */
 export function createLightTheme({
   label,
   scale,
@@ -146,41 +238,7 @@ export function createLightTheme({
     label,
     appearance: "light",
     scale,
-    tokens: brandTokens(brand),
-    heroui: {
-      "--heroui-background": hsl("--cool-grey-50"),
-      "--heroui-background-foreground": hsl("--cool-grey-950"),
-      "--heroui-foreground-50": hsl("--cool-grey-50"),
-      "--heroui-foreground-100": hsl("--cool-grey-100"),
-      "--heroui-foreground-200": hsl("--cool-grey-200"),
-      "--heroui-foreground-300": hsl("--cool-grey-300"),
-      "--heroui-foreground-400": hsl("--cool-grey-400"),
-      "--heroui-foreground-500": hsl("--cool-grey-500"),
-      "--heroui-foreground-600": hsl("--cool-grey-600"),
-      "--heroui-foreground-700": hsl("--cool-grey-700"),
-      "--heroui-foreground-800": hsl("--cool-grey-800"),
-      "--heroui-foreground-900": hsl("--cool-grey-900"),
-      "--heroui-foreground": hsl("--cool-grey-900"),
-      "--heroui-content1": hsl("--cool-grey-100"),
-      "--heroui-content1-foreground": hsl("--cool-grey-950"),
-      "--heroui-content2": hsl("--cool-grey-200"),
-      "--heroui-content2-foreground": hsl("--cool-grey-900"),
-      "--heroui-content3": hsl("--cool-grey-300"),
-      "--heroui-content3-foreground": hsl("--cool-grey-800"),
-      "--heroui-content4": hsl("--cool-grey-400"),
-      "--heroui-content4-foreground": hsl("--cool-grey-700"),
-      "--heroui-default-50": hsl("--cool-grey-50"),
-      "--heroui-default-100": hsl("--cool-grey-100"),
-      "--heroui-default-200": hsl("--cool-grey-200"),
-      "--heroui-default-300": hsl("--cool-grey-300"),
-      "--heroui-default-400": hsl("--cool-grey-400"),
-      "--heroui-default-500": hsl("--cool-grey-500"),
-      "--heroui-default-600": hsl("--cool-grey-600"),
-      "--heroui-default-700": hsl("--cool-grey-700"),
-      "--heroui-default-800": hsl("--cool-grey-800"),
-      "--heroui-default-900": hsl("--cool-grey-900"),
-      "--heroui-default-foreground": hsl("--cool-grey-950"),
-      "--heroui-default": hsl("--cool-grey-300"),
-    },
+    tokens: lightSemanticTokens(scale, brand),
+    heroui: herouiFromScale(hsl),
   };
 }

@@ -29,7 +29,7 @@
 
 import { createServer } from "node:http";
 import { access, constants, readFile } from "node:fs/promises";
-import { extname, resolve } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import sirv from "sirv";
@@ -628,7 +628,9 @@ async function hasUnreadableAsset(dirAbs, urlPath) {
 
   for (const candidate of candidates) {
     const target = resolve(dirAbs, `.${candidate}`);
-    if (!target.startsWith(dirAbs)) continue;
+    // `dirAbs + sep`, not `dirAbs`: a sibling like /srv/app-evil must not pass
+    // the prefix check for /srv/app.
+    if (target !== dirAbs && !target.startsWith(dirAbs + sep)) continue;
     try {
       await access(target, constants.R_OK);
     } catch (error) {

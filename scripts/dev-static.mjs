@@ -548,6 +548,9 @@ function shutdown() {
 
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+// Terminal close sends SIGHUP; without this the child process groups are
+// orphaned.
+process.on("SIGHUP", shutdown);
 
 function printBanner(config) {
   console.log("");

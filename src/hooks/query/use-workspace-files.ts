@@ -23,6 +23,8 @@ const MAX_FILES = 2000;
 export interface WorkspaceFilesResult {
   data: string[] | undefined;
   isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
   isTruncated?: boolean;
 }
 
@@ -95,6 +97,8 @@ function useLocalWorkspaceFiles(enabled: boolean): WorkspaceFilesResult {
   return {
     data: query.data?.paths,
     isLoading: discovery.isLoading || query.isLoading,
+    isError: query.isError,
+    refetch: query.refetch,
     isTruncated: query.data?.isTruncated ?? false,
   };
 }
@@ -147,7 +151,12 @@ function useCloudWorkspaceFiles(enabled: boolean): WorkspaceFilesResult {
     meta: { disableToast: true },
   });
 
-  return { data: query.data, isLoading: query.isLoading };
+  return {
+    data: query.data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    refetch: query.refetch,
+  };
 }
 
 /**

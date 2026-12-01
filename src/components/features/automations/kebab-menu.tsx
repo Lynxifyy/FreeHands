@@ -42,6 +42,11 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
       const menuHeight = measured || items.length * 36;
       const overflowsBelow =
         rect.bottom + gap + menuHeight > window.innerHeight;
+      // Clamp horizontally so a trigger near the left edge does not push the
+      // menu off-screen (the portal is anchored from the right).
+      const menuWidth = menuRef.current?.getBoundingClientRect().width ?? 192;
+      const preferredRight = window.innerWidth - rect.right;
+      const maxRight = Math.max(8, window.innerWidth - menuWidth - 8);
 
       setPortalStyle({
         position: "fixed",
@@ -51,7 +56,7 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
         ...(overflowsBelow
           ? { bottom: window.innerHeight - rect.top + gap }
           : { top: rect.bottom + gap }),
-        right: window.innerWidth - rect.right,
+        right: Math.min(Math.max(8, preferredRight), maxRight),
       });
     };
 

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "#/utils/utils";
 import { Typography } from "#/ui/typography";
@@ -31,6 +32,15 @@ export function SettingsMobileDrawer({
 }: SettingsMobileDrawerProps) {
   const { t } = useTranslation("openhands");
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCloseMobileMenu();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileMenuOpen, onCloseMobileMenu]);
+
   return (
     <>
       {isMobileMenuOpen && (
@@ -41,6 +51,12 @@ export function SettingsMobileDrawer({
       )}
       <nav
         data-testid="settings-navbar"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t(I18nKey.SETTINGS$TITLE)}
+        aria-hidden={!isMobileMenuOpen}
+        // A closed off-screen drawer must not stay in the keyboard tab order.
+        inert={!isMobileMenuOpen}
         className={cn(
           "flex flex-col gap-6 transition-transform duration-300 ease-in-out",
           "fixed inset-0 z-50 w-full bg-surface-deep p-4 transform md:hidden",

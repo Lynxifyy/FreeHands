@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 
 export interface SecretRequest {
   conversationId: string;
@@ -35,7 +36,7 @@ export const useSecretRequestStore = create<
     }),
     {
       name: "openhands-pending-secret-requests",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state): SecretRequestState => ({
         requests: state.requests,
       }),

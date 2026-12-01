@@ -149,6 +149,29 @@ describe("usePageVisibilityReconnect", () => {
     act(() => {
       setVisibility("hidden");
       setVisibility("visible");
+      vi.advanceTimersByTime(100);
+    });
+
+    expect(reconnectIfStale).toHaveBeenCalledOnce();
+  });
+
+  it("coalesces a restore burst into a single health check", () => {
+    setUserAgent(DESKTOP_USER_AGENT);
+    const disconnect = vi.fn();
+    const reconnectIfStale = vi.fn();
+    renderHook(() =>
+      usePageVisibilityReconnect({
+        enabled: true,
+        disconnect,
+        reconnectIfStale,
+      }),
+    );
+
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+      setVisibility("visible");
+      document.dispatchEvent(new Event("resume"));
+      vi.advanceTimersByTime(100);
     });
 
     expect(reconnectIfStale).toHaveBeenCalledOnce();
@@ -172,7 +195,10 @@ describe("usePageVisibilityReconnect", () => {
     });
     expect(disconnect).toHaveBeenCalledOnce();
 
-    act(() => window.dispatchEvent(new Event("pageshow")));
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+      vi.advanceTimersByTime(100);
+    });
     expect(reconnectIfStale).toHaveBeenCalledOnce();
   });
 
@@ -226,7 +252,10 @@ describe("usePageVisibilityReconnect", () => {
       }),
     );
 
-    act(() => document.dispatchEvent(new Event("resume")));
+    act(() => {
+      document.dispatchEvent(new Event("resume"));
+      vi.advanceTimersByTime(100);
+    });
 
     expect(reconnectIfStale).toHaveBeenCalledOnce();
   });

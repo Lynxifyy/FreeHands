@@ -1,28 +1,35 @@
 import { createLightTheme } from "./_build";
 
-/** Warm light theme for daytime use. */
+/**
+ * Warm light theme for daytime use. Like every other palette in this registry
+ * the scale runs dark (50) to light (950): the semantic `--oh-*` tokens map
+ * `--cool-grey-950` to the canvas background and `--cool-grey-100` to text,
+ * so a light theme must put the darkest ink at the low end.
+ */
 export const freehandsDawn = createLightTheme({
   label: "FreeHands-Dawn",
   scale: {
-    "--cool-grey-50": "#FFFBF7",
-    "--cool-grey-100": "#FFF4EA",
-    "--cool-grey-200": "#FCE7D6",
-    "--cool-grey-300": "#F5D3B8",
-    "--cool-grey-400": "#E9B894",
-    "--cool-grey-500": "#D89B72",
+    "--cool-grey-50": "#150C06",
+    "--cool-grey-100": "#26180F",
+    "--cool-grey-200": "#3C271A",
+    "--cool-grey-300": "#523524",
+    "--cool-grey-400": "#744B32",
+    "--cool-grey-500": "#986342",
     "--cool-grey-600": "#BC7E57",
-    "--cool-grey-700": "#986342",
-    "--cool-grey-800": "#744B32",
-    "--cool-grey-900": "#523524",
-    "--cool-grey-925": "#3C271A",
-    "--cool-grey-950": "#26180F",
-    "--cool-grey-975": "#150C06",
+    "--cool-grey-700": "#D89B72",
+    "--cool-grey-800": "#E9B894",
+    "--cool-grey-900": "#F5D3B8",
+    "--cool-grey-925": "#FCE7D6",
+    "--cool-grey-950": "#FFF4EA",
+    "--cool-grey-975": "#FFFBF7",
   },
   brand: {
     primary: "#E07A5F",
     accent: "#F2A65A",
     logo: "#E58B6E",
-    statusError: "#FFB4A8",
-    danger: "#FFA294",
+    // Darker than the dark themes' pastel reds so they clear 4.5:1 on the
+    // cream surfaces this theme renders.
+    statusError: "#B3261E",
+    danger: "#A83A0C",
   },
 });

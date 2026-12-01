@@ -82,6 +82,8 @@ vi.mock("#/hooks/use-websocket", () => ({
         socket: socketCapture.mainSocket,
         reconnect: socketCapture.reconnectMain,
         disconnect: socketCapture.disconnectMain,
+        getReadyState: () =>
+          socketCapture.mainSocket?.readyState ?? WebSocket.CLOSED,
       };
     }
 
@@ -91,6 +93,8 @@ vi.mock("#/hooks/use-websocket", () => ({
       socket: socketCapture.planningSocket,
       reconnect: socketCapture.reconnectPlanning,
       disconnect: socketCapture.disconnectPlanning,
+      getReadyState: () =>
+        socketCapture.planningSocket?.readyState ?? WebSocket.CLOSED,
     };
   }),
 }));

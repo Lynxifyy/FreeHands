@@ -200,6 +200,15 @@ export function rewriteJsonResponse(transform, { limit }) {
   return (proxyRes, req, res) => {
     const status = proxyRes.statusCode ?? 502;
     const headers = { ...proxyRes.headers };
+    // An upstream that dies mid-body emits 'error'; without a listener that
+    // is an uncaught exception that takes down the whole ingress process.
+    proxyRes.on("error", (err) => {
+      if (res.writableEnded) return;
+      if (!res.headersSent) {
+        res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+      }
+      res.end(`Bad Gateway: ${err.message}`);
+    });
     const encoding = headers["content-encoding"];
     const isJson = /\bapplication\/json\b/i.test(headers["content-type"] ?? "");
     if (

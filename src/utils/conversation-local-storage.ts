@@ -124,7 +124,7 @@ function sanitizeStoredState(
     }
   }
 
-  if (result.unpinnedTabs) {
+  if (Array.isArray(result.unpinnedTabs)) {
     const filtered = result.unpinnedTabs.filter(
       (tab) => tab !== "changes" && !REMOVED_CONVERSATION_TABS.has(tab),
     );
@@ -133,7 +133,7 @@ function sanitizeStoredState(
     }
   }
 
-  if (result.unpinnedOverviewSections) {
+  if (Array.isArray(result.unpinnedOverviewSections)) {
     const filtered = result.unpinnedOverviewSections.filter((section) =>
       VALID_CONVERSATION_OVERVIEW_SECTIONS.has(section),
     );
@@ -142,7 +142,7 @@ function sanitizeStoredState(
     }
   }
 
-  if (result.unpinnedOverviewGitParts) {
+  if (Array.isArray(result.unpinnedOverviewGitParts)) {
     const filtered = result.unpinnedOverviewGitParts.filter((part) =>
       VALID_CONVERSATION_OVERVIEW_GIT_PARTS.has(part),
     );
@@ -239,9 +239,15 @@ export function getConversationState(
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
     const item = localStorage.getItem(key);
     if (item !== null) {
+      const parsed: unknown = JSON.parse(item);
+      // A corrupted entry can be `null`, an array, or a primitive; spreading
+      // it would either crash the sanitizer or leak junk into the state.
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return DEFAULT_CONVERSATION_STATE;
+      }
       return {
         ...DEFAULT_CONVERSATION_STATE,
-        ...sanitizeStoredState(JSON.parse(item)),
+        ...sanitizeStoredState(parsed as Record<string, unknown>),
       };
     }
     return DEFAULT_CONVERSATION_STATE;

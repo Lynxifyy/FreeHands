@@ -29,7 +29,14 @@ export async function callCloudProxy<TResponse = unknown>(
   // The org this request is scoped to, read when the client is built so a
   // later org switch can't be blamed for this response.
   const orgId = activeOrgForBackend(req.backend);
-  const headers = orgId ? { ...req.headers, "X-Org-Id": orgId } : req.headers;
+  // `X-Org-Id` scopes a bearer-authenticated Cloud request to the selected
+  // org. A session-key / unauthenticated call goes to a runtime that has no
+  // notion of orgs, and a host override targets a different server entirely,
+  // so the header is meaningless (and can be rejected) there.
+  const scopedToOrg =
+    (!req.authMode || req.authMode === "bearer") && !req.hostOverride;
+  const headers =
+    scopedToOrg && orgId ? { ...req.headers, "X-Org-Id": orgId } : req.headers;
 
   try {
     return await client.request<TResponse>({

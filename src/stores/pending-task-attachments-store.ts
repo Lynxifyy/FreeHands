@@ -19,7 +19,7 @@ interface PendingTaskAttachmentsState {
 }
 
 export const usePendingTaskAttachmentsStore =
-  create<PendingTaskAttachmentsState>()((set, get) => ({
+  create<PendingTaskAttachmentsState>()((set) => ({
     byTaskId: {},
 
     setPendingTaskAttachments: (taskId, payload) =>
@@ -28,12 +28,14 @@ export const usePendingTaskAttachmentsStore =
       })),
 
     consumePendingTaskAttachments: (taskId) => {
-      const payload = get().byTaskId[taskId];
-      if (!payload) {
-        return null;
-      }
-
+      // Read and delete in one updater: two consumers in the same tick must
+      // not both receive the same payload.
+      let payload: PendingTaskAttachments | null = null;
       set((state) => {
+        payload = state.byTaskId[taskId] ?? null;
+        if (!payload) {
+          return state;
+        }
         const { [taskId]: _removed, ...rest } = state.byTaskId;
         return { byTaskId: rest };
       });

@@ -37,10 +37,10 @@ export const useActiveConversation = () => {
   useEffect(() => {
     const conversation = userConversation.data;
     ConversationService.setCurrentConversation(conversation || null);
-  }, [
-    conversationId,
-    userConversation.isFetched,
-    userConversation?.data?.execution_status,
-  ]);
+    // Depend on the whole record: connection fields (conversation_url,
+    // session_api_key, sandbox_status, workspace.working_dir) change without
+    // execution_status changing, and imperative callers would otherwise keep
+    // stale connection info.
+  }, [conversationId, userConversation.data]);
   return userConversation;
 };

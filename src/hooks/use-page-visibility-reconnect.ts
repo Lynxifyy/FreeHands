@@ -78,12 +78,21 @@ export function usePageVisibilityReconnect({
       }, HIDE_DEBOUNCE_MS);
     };
 
+    let foregroundCheckPending = false;
     const handleVisible = () => {
       // A return inside the grace period cancels the pending teardown before
       // it ever runs — the flap guard: quick background/foreground cycles
       // never touch the socket at all.
       clearHideTimeout();
+      // Run synchronously so the reconnect starts off the visibility event
+      // itself, but suppress the rest of the pageshow/visibilitychange/resume
+      // burst: one restore must produce one health check, not three.
+      if (foregroundCheckPending) return;
+      foregroundCheckPending = true;
       reconnectRef.current();
+      queueMicrotask(() => {
+        foregroundCheckPending = false;
+      });
     };
 
     const handleVisibilityChange = () => {

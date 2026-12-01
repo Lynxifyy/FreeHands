@@ -372,6 +372,21 @@ export const useConversationStore = create<ConversationStore>()(
       resetConversationState: () =>
         set(
           {
+            // Every per-conversation transient belongs here: attachments and
+            // in-flight uploads from conversation A must not bleed into B, and
+            // a queued message must not replay into the next composer.
+            commitsAutoExpandSection: null,
+            images: [],
+            files: [],
+            imagesMarkedUploadAsFile: [],
+            pastedImageNames: [],
+            loadingFiles: [],
+            loadingImages: [],
+            messageToSend: null,
+            messageRestoreIfEmpty: null,
+            shouldShownAgentLoading: false,
+            submittedMessage: null,
+            hasRightPanelToggled: false,
             shouldHideSuggestions: false,
             conversationMode: getInitialConversationMode(),
             subConversationTaskId: null,

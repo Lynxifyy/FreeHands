@@ -30,12 +30,16 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
   const [isConnected, setIsConnected] = React.useState(false);
   const [error, setError] = React.useState<Error | null>(null);
   const [isReconnecting, setIsReconnecting] = React.useState(false);
+  const [attemptCount, setAttemptCount] = React.useState(0);
   const wsRef = React.useRef<WebSocket | null>(null);
   const attemptCountRef = React.useRef(0);
   const reconnectTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   const shouldReconnectRef = React.useRef(true); // Only set to false by disconnect()
   // Track which WebSocket instances are allowed to reconnect using a WeakSet
   const allowedToReconnectRef = React.useRef<WeakSet<WebSocket>>(new WeakSet());
+  // A failing socket fires `error` and then `close`; remember which ones
+  // already reported so consumers only see one onError per failure.
+  const erroredRef = React.useRef<WeakSet<WebSocket>>(new WeakSet());
 
   // Store options in a ref to avoid reconnecting when callbacks change
   const optionsRef = React.useRef(options);
@@ -52,13 +56,14 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
         typeof queryParams === "function" ? queryParams() : queryParams;
       const stringParams = Object.entries(resolved).reduce(
         (acc, [key, value]) => {
-          acc[key] = String(value);
+          if (value !== undefined && value !== null) acc[key] = String(value);
           return acc;
         },
         {} as Record<string, string>,
       );
       const params = new URLSearchParams(stringParams);
-      wsUrl = `${url}?${params.toString()}`;
+      const separator = url.includes("?") ? "&" : "?";
+      wsUrl = `${url}${separator}${params.toString()}`;
     }
 
     const ws = new WebSocket(wsUrl);
@@ -78,6 +83,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       setError(null); // Clear any previous errors
       setIsReconnecting(false);
       attemptCountRef.current = 0; // Reset attempt count on successful connection
+      setAttemptCount(0);
       optionsRef.current?.onOpen?.(event);
     };
 
@@ -93,16 +99,17 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       // Check if this specific WebSocket instance is allowed to reconnect
       const canReconnect = allowedToReconnectRef.current.has(ws);
       setIsConnected(false);
-      // If the connection closes with an error code, treat it as an error
+      // 1000 is a normal closure; anything else is a connection failure.
       if (event.code !== 1000) {
-        // 1000 is normal closure
         setError(
           new Error(
             `WebSocket closed with code ${event.code}: ${event.reason || "Connection closed unexpectedly"}`,
           ),
         );
-        // Also call onError handler for error closures (only if allowed to reconnect)
-        if (canReconnect) {
+        // Deliberate teardown (disconnect/unmount/replacement) removes the
+        // socket from the allowed set first; it must not raise an onError
+        // banner. `error` also fires just before `close`, so only report once.
+        if (canReconnect && !erroredRef.current.has(ws)) {
           optionsRef.current?.onError?.(event);
         }
       }
@@ -129,6 +136,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       ) {
         setIsReconnecting(true);
         attemptCountRef.current += 1;
+        setAttemptCount(attemptCountRef.current);
 
         // Exponential backoff with up to 30% random jitter so parallel
         // sockets (main + planning) don't retry in lockstep and hammer an
@@ -154,6 +162,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       if (!allowedToReconnectRef.current.has(ws)) {
         return;
       }
+      erroredRef.current.add(ws);
       setIsConnected(false);
       optionsRef.current?.onError?.(event);
     };
@@ -163,6 +172,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
     // Reset shouldReconnect flag and attempt count when creating a new connection
     shouldReconnectRef.current = true;
     attemptCountRef.current = 0;
+    setAttemptCount(0);
 
     // Only attempt connection if we have a valid URL
     if (url && url.trim() !== "") {
@@ -213,15 +223,25 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       reconnectTimeoutRef.current = null;
     }
     if (wsRef.current) {
-      // Remove from allowed list before closing
-      allowedToReconnectRef.current.delete(wsRef.current);
-      wsRef.current.close();
+      const ws = wsRef.current;
+      wsRef.current = null;
+      // Remove from allowed list before closing so the resulting non-1000
+      // close is not reported as a connection failure.
+      allowedToReconnectRef.current.delete(ws);
+      // A normal-closure code keeps the intent explicit for anything that
+      // inspects the close event.
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close(1000);
+      } else if (ws.readyState === WebSocket.CONNECTING) {
+        ws.close();
+      }
     }
   }, []);
 
   const reconnect = React.useCallback(() => {
     shouldReconnectRef.current = true;
     attemptCountRef.current = 0;
+    setAttemptCount(0);
     setIsReconnecting(true);
     setError(null);
 
@@ -249,9 +269,12 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
     isConnected,
     error,
     socket: wsRef.current,
+    /** Live `WebSocket.readyState`; unlike React state it reflects a socket
+     * the OS killed while the tab was backgrounded. */
+    getReadyState: () => wsRef.current?.readyState ?? WebSocket.CLOSED,
     sendMessage,
     isReconnecting,
-    attemptCount: attemptCountRef.current,
+    attemptCount,
     disconnect,
     reconnect,
   };

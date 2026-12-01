@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { safeLocalStorage } from "#/utils/safe-storage";
 
 /**
  * How aggressively `code_critique` reports. Strict surfaces informational
@@ -62,7 +63,7 @@ export const useCodeToolsSettingsStore = create<CodeToolsSettingsState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
     },
   ),
 );
