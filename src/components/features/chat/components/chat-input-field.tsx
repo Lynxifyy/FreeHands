@@ -38,6 +38,9 @@ export function ChatInputField({
   );
 
   const isPlanMode = conversationMode === "plan";
+  const placeholderText = isPlanMode
+    ? t(I18nKey.COMMON$LET_S_WORK_ON_A_PLAN)
+    : (placeholder ?? t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD));
 
   React.useEffect(() => {
     if (!disabled) {
@@ -63,11 +66,13 @@ export function ChatInputField({
             disabled && "cursor-not-allowed opacity-50",
           )}
           contentEditable={!disabled}
-          data-placeholder={
-            isPlanMode
-              ? t(I18nKey.COMMON$LET_S_WORK_ON_A_PLAN)
-              : (placeholder ?? t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD))
-          }
+          role="textbox"
+          aria-multiline="true"
+          aria-label={placeholderText}
+          aria-placeholder={placeholderText}
+          aria-disabled={disabled}
+          tabIndex={disabled ? -1 : 0}
+          data-placeholder={placeholderText}
           data-testid="chat-input"
           onInput={onInput}
           onPaste={onPaste}

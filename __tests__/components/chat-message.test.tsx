@@ -145,16 +145,16 @@ describe("ChatMessage", () => {
     expect(screen.getByText("'Hello, World!'")).toBeInTheDocument();
   });
 
-  it("should render the copy to clipboard button when the user hovers over the message", async () => {
+  it("should keep message actions reachable from the keyboard", async () => {
     const user = userEvent.setup();
     render(<ChatMessage type="user" message="Hello, World!" />);
-    const message = screen.getByText("Hello, World!");
+    const copyButton = screen.getByTestId("copy-to-clipboard");
 
-    expect(screen.getByTestId("copy-to-clipboard")).not.toBeVisible();
+    expect(copyButton).toBeInTheDocument();
 
-    await user.hover(message);
+    await user.tab();
 
-    expect(screen.getByTestId("copy-to-clipboard")).toBeVisible();
+    expect(copyButton).toHaveFocus();
   });
 
   it("should copy content to clipboard", async () => {
@@ -171,6 +171,7 @@ describe("ChatMessage", () => {
 
   it("should render a component passed as a prop", () => {
     function Component() {
+      // eslint-disable-next-line i18next/no-literal-string
       return <div data-testid="custom-component">Custom Component</div>;
     }
     render(

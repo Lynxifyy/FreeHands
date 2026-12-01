@@ -276,6 +276,7 @@ export function AgentProfilesLocalView() {
   }, [
     saveControl,
     isNameValid,
+    defaultLlmProfileRef,
     llmProfileRef,
     profileName,
     viewMode,

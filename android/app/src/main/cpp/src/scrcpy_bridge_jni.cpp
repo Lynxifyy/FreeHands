@@ -91,9 +91,13 @@ class JniSink {
       return;
     }
     jclass clazz = env->GetObjectClass(consumer_);
-    method_ = env->GetMethodID(clazz, "onFrame", "([BJIJII)Z");
+    method_ = env->GetMethodID(clazz, "onFrame", "([BJJZIII)Z");
     env->DeleteLocalRef(clazz);
     if (method_ == nullptr) {
+      if (env->ExceptionCheck() == JNI_TRUE) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+      }
       env->DeleteGlobalRef(consumer_);
       consumer_ = nullptr;
     }
@@ -132,7 +136,7 @@ class JniSink {
         reinterpret_cast<const jbyte*>(frame.data.data()));
     const jboolean accepted = env->CallBooleanMethod(
         consumer_, method_, array, static_cast<jlong>(frame.sequence),
-        static_cast<jint>(frame.capture_ts_us),
+        static_cast<jlong>(frame.capture_ts_us),
         static_cast<jboolean>(frame.keyframe), frame.width, frame.height,
         frame.bitrate_kbps);
     env->DeleteLocalRef(array);

@@ -126,7 +126,13 @@ function MiniWindowFrame({ entry, zIndex }: MiniWindowFrameProps) {
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
     const frameWindow = iframeRef.current?.contentWindow;
     if (!frameWindow) return;
-    const frameDocument = frameWindow.document;
+    let frameDocument: Document;
+    try {
+      frameDocument = frameWindow.document;
+    } catch {
+      // A cross-origin preview cannot be inspected; the frame scrolls itself.
+      return;
+    }
     const target = frameDocument.elementFromPoint(
       entry.width / 2,
       entry.height / 2,
@@ -220,29 +226,30 @@ function MiniWindowFrame({ entry, zIndex }: MiniWindowFrameProps) {
         </button>
       </div>
 
-      {!entry.collapsed ? (
-        <div className="relative min-h-0 flex-1" onWheel={handleWheel}>
-          <iframe
-            ref={iframeRef}
-            src={path}
-            title={entry.title}
-            tabIndex={-1}
-            className="pointer-events-none h-full w-full border-0 bg-canvas-base"
-          />
-          <div
-            data-testid="mini-window-resize-handle"
-            onPointerDown={handleResizeStart}
-            onPointerMove={handleResizeMove}
-            onPointerUp={handleResizeEnd}
-            onPointerCancel={handleResizeEnd}
-            className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
-            style={{
-              background:
-                "linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.35) 50%)",
-            }}
-          />
-        </div>
-      ) : null}
+      <div
+        className={cn("relative min-h-0 flex-1", entry.collapsed && "hidden")}
+        onWheel={handleWheel}
+      >
+        <iframe
+          ref={iframeRef}
+          src={path}
+          title={entry.title}
+          tabIndex={-1}
+          className="pointer-events-none h-full w-full border-0 bg-canvas-base"
+        />
+        <div
+          data-testid="mini-window-resize-handle"
+          onPointerDown={handleResizeStart}
+          onPointerMove={handleResizeMove}
+          onPointerUp={handleResizeEnd}
+          onPointerCancel={handleResizeEnd}
+          className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
+          style={{
+            background:
+              "linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.35) 50%)",
+          }}
+        />
+      </div>
     </div>
   );
 }

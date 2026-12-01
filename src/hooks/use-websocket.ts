@@ -96,11 +96,20 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
 
     ws.onclose = (event) => {
       cancelHandshakeWatchdog();
+      // A replaced socket's close event arrives after the new socket is
+      // already connecting/open. Ignore it completely: it must not reset the
+      // live connection's state, schedule a reconnect, or notify consumers.
+      const wasReplaced = wsRef.current !== null && wsRef.current !== ws;
+      if (wasReplaced) {
+        return;
+      }
       // Check if this specific WebSocket instance is allowed to reconnect
       const canReconnect = allowedToReconnectRef.current.has(ws);
       setIsConnected(false);
       // 1000 is a normal closure; anything else is a connection failure.
-      if (event.code !== 1000) {
+      // Deliberate teardown removes the socket from the allowed set, so its
+      // close code must not raise an error banner either.
+      if (event.code !== 1000 && canReconnect) {
         setError(
           new Error(
             `WebSocket closed with code ${event.code}: ${event.reason || "Connection closed unexpectedly"}`,
@@ -113,14 +122,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
           optionsRef.current?.onError?.(event);
         }
       }
-      // Notify the consumer unless this socket was deliberately replaced by a
-      // newer one — a replaced socket's close event arrives late and must not
-      // clobber the replacement's OPEN state in the consumer. Final closes
-      // (disconnect/unmount, nothing replacing the socket) still notify.
-      const wasReplaced = wsRef.current !== null && wsRef.current !== ws;
-      if (!wasReplaced) {
-        optionsRef.current?.onClose?.(event);
-      }
+      optionsRef.current?.onClose?.(event);
 
       // Attempt reconnection if enabled and allowed
       // IMPORTANT: Only reconnect if this specific instance is allowed to reconnect
@@ -254,10 +256,9 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       const ws = wsRef.current;
       allowedToReconnectRef.current.delete(ws);
       wsRef.current = null;
-      if (
-        ws.readyState === WebSocket.CONNECTING ||
-        ws.readyState === WebSocket.OPEN
-      ) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close(1000);
+      } else if (ws.readyState === WebSocket.CONNECTING) {
         ws.close();
       }
     }

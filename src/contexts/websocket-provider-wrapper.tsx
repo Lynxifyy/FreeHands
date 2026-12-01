@@ -88,10 +88,14 @@ export function WebSocketProviderWrapper({
     trustedLocalPlanningConversationId,
   ]);
 
-  const filteredSubConversations = subConversations?.filter(
-    (subConversation): subConversation is AppConversation =>
-      subConversation !== null &&
-      planningConversationIds.includes(subConversation.id),
+  const filteredSubConversations = React.useMemo(
+    () =>
+      subConversations?.filter(
+        (subConversation): subConversation is AppConversation =>
+          subConversation !== null &&
+          planningConversationIds.includes(subConversation.id),
+      ),
+    [subConversations, planningConversationIds],
   );
 
   // A paused or archived runtime cannot accept a WebSocket connection. Its

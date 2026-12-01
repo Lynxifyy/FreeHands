@@ -280,6 +280,25 @@ describe("useWebSocket connection lifecycle", () => {
   });
 });
 
+it("ignores the late close event from a replaced socket", () => {
+  const onClose = vi.fn();
+  const { result } = renderWebSocket("ws://acme.test/events", { onClose });
+  const stale = getSocket();
+  act(() => stale.open());
+  expect(result.current.isConnected).toBe(true);
+
+  act(() => result.current.reconnect());
+  const replacement = getSocket();
+  act(() => replacement.open());
+  onClose.mockClear();
+
+  act(() => stale.emitClose(1006, "stale socket"));
+
+  expect(result.current.isConnected).toBe(true);
+  expect(result.current.error).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 describe("useWebSocket messaging", () => {
   it("sends data only while the connection is open", () => {
     const { result } = renderWebSocket("ws://acme.test/events");
@@ -410,9 +429,7 @@ describe("useWebSocket reconnection", () => {
     act(() => result.current.disconnect());
     act(() => socket.emitClose(1006, "Late network failure"));
 
-    expect(result.current.error?.message).toBe(
-      "WebSocket closed with code 1006: Late network failure",
-    );
+    expect(result.current.error).toBeNull();
     expect(onError).not.toHaveBeenCalled();
     expect(result.current.isReconnecting).toBe(false);
 

@@ -3117,7 +3117,7 @@ describe("AgentServerConversationService", () => {
       });
     });
 
-    it("removes all source metadata when the selected repository is cleared", async () => {
+    it("clears only source metadata when the selected repository is cleared", async () => {
       setStoredConversationMetadata("conv-repo", {
         selected_repository: "OpenHands/agent-canvas",
         selected_branch: "main",
@@ -3136,8 +3136,14 @@ describe("AgentServerConversationService", () => {
         );
 
       expect(result.selected_repository).toBeNull();
-      expect(result.selected_workspace).toBeNull();
-      expect(getStoredConversationMetadata("conv-repo")).toBeNull();
+      expect(result.selected_workspace).toBe("/Users/jane/projects/canvas");
+      expect(getStoredConversationMetadata("conv-repo")).toEqual({
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        selected_workspace: "/Users/jane/projects/canvas",
+        workspace_mode: "local_repo",
+      });
     });
 
     it("does not persist an empty metadata record when forking a conversation without source metadata", async () => {

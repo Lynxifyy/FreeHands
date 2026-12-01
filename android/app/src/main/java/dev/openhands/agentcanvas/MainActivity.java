@@ -65,6 +65,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
-        ConnectionKeepAliveService.start(this);
+        try {
+            ConnectionKeepAliveService.start(this);
+        } catch (RuntimeException ignored) {
+            // Android 12+ may reject a foreground-service start once the
+            // activity is no longer visible; losing the keep-alive is
+            // preferable to crashing on backgrounding.
+        }
     }
 }

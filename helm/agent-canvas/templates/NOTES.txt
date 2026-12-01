@@ -6,14 +6,15 @@ agent-canvas has been installed as release {{ .Release.Name }} in namespace {{ .
 2. Access the UI:
 {{- if .Values.ingress.enabled }}
    {{- range .Values.ingress.hosts }}
+   {{- $host := .host -}}
    {{- $scheme := "http" -}}
    {{- range $.Values.ingress.tls -}}
-     {{- if has $.host .hosts -}}
+     {{- if has $host .hosts -}}
        {{- $scheme = "https" -}}
      {{- end -}}
    {{- end }}
    {{- range .paths }}
-   {{ $scheme }}://{{ $.host }}{{ .path }}
+   {{ $scheme }}://{{ $host }}{{ .path }}
    {{- end }}
    {{- end }}
 {{- else if contains "NodePort" .Values.service.type }}
@@ -30,7 +31,7 @@ agent-canvas has been installed as release {{ .Release.Name }} in namespace {{ .
 
 3. Retrieve the auto-generated session API key (needed for direct API calls):
    kubectl -n {{ .Release.Namespace }} exec {{ include "agent-canvas.fullname" . }}-0 -- \
-     cat {{ .Values.persistence.mountPath }}/session-api-key.txt
+     cat /home/openhands/.openhands/agent-canvas/api-key.txt
 
 {{- if .Values.rbac.enabled }}
 

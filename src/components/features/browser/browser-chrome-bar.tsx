@@ -10,6 +10,7 @@ type BrowserChromeBarProps = {
 
 export function BrowserChromeBar({ url, hasPage }: BrowserChromeBarProps) {
   const { t } = useTranslation("openhands");
+  const externalUrl = /^https?:\/\//i.test(url) ? url : undefined;
 
   const disabledButtonClassName = cn(
     "shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-md",
@@ -37,9 +38,9 @@ export function BrowserChromeBar({ url, hasPage }: BrowserChromeBarProps) {
         </span>
       </div>
 
-      {hasPage && url ? (
+      {hasPage && externalUrl ? (
         <a
-          href={url}
+          href={externalUrl}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={t(I18nKey.BUTTON$OPEN_IN_NEW_TAB)}

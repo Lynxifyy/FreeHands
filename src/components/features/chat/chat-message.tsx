@@ -152,8 +152,14 @@ export function ChatMessage({
       data-pending-status={pendingStatus}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => setIsHovering(false)}
+      onFocus={() => setIsHovering(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setIsHovering(false);
+        }
+      }}
       className={cn(
-        "rounded-xl relative w-fit max-w-full flex flex-col",
+        "group rounded-xl relative w-fit max-w-full flex flex-col",
         hasBubbleChildren && "gap-2",
         type === "user" && "mt-6 bg-tertiary self-end px-4 py-2.5",
         type === "agent" && "mt-6 w-full max-w-full bg-transparent",
@@ -166,9 +172,10 @@ export function ChatMessage({
     >
       <div
         className={cn(
-          "absolute -top-2.5 -right-2.5 z-10",
-          !isHovering || pendingStatus === "sending" ? "hidden" : "flex",
-          "items-center gap-1",
+          "absolute -top-2.5 -right-2.5 z-10 flex items-center gap-1 transition-opacity",
+          pendingStatus === "sending"
+            ? "hidden"
+            : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto",
         )}
         onClick={(event) => event.stopPropagation()}
       >
@@ -198,7 +205,7 @@ export function ChatMessage({
         )}
 
         <CopyToClipboardButton
-          isHidden={!isHovering}
+          isHidden={false}
           isDisabled={isCopy}
           onClick={handleCopyToClipboard}
           mode={isCopy ? "copied" : "copy"}
@@ -223,7 +230,9 @@ export function ChatMessage({
             isSingleLinePendingMessage
               ? "right-3 top-1/2 -translate-y-1/2"
               : "right-3 bottom-2.5",
-            showStopButton ? "opacity-100" : "pointer-events-none opacity-0",
+            showStopButton
+              ? "opacity-100"
+              : "opacity-0 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
           )}
         >
           <PendingStopIcon className="block h-7 w-7 max-w-none" />

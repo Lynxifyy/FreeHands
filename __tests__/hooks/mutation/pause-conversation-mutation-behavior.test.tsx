@@ -62,7 +62,7 @@ const setup = ({
   }
 
   const cancelQueries = vi.spyOn(queryClient, "cancelQueries");
-  const getQueryData = vi.spyOn(queryClient, "getQueryData");
+  const getQueriesData = vi.spyOn(queryClient, "getQueriesData");
   const setQueryData = vi.spyOn(queryClient, "setQueryData");
   const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -73,7 +73,7 @@ const setup = ({
   return {
     ...hook,
     cancelQueries,
-    getQueryData,
+    getQueriesData,
     invalidateQueries,
     queryClient,
     setQueryData,
@@ -104,7 +104,7 @@ describe("pause conversation mutation behavior", () => {
       pages: [{ items: [{ id: "conversation-42", title: "Before" }] }],
     };
     const cancellation = createDeferred();
-    const { cancelQueries, getQueryData, invalidateQueries, result } = setup({
+    const { cancelQueries, getQueriesData, invalidateQueries, result } = setup({
       previousConversations,
     });
     cancelQueries.mockReturnValueOnce(cancellation.promise);
@@ -122,7 +122,7 @@ describe("pause conversation mutation behavior", () => {
     expect(cancelQueries).toHaveBeenCalledWith({
       queryKey: ["user", "conversations"],
     });
-    expect(getQueryData).not.toHaveBeenCalled();
+    expect(getQueriesData).not.toHaveBeenCalled();
     expect(pauseConversationMock).not.toHaveBeenCalled();
 
     cancellation.resolve();
@@ -130,16 +130,18 @@ describe("pause conversation mutation behavior", () => {
       await expect(mutation.promise).resolves.toEqual({ success: true });
     });
 
-    expect(getQueryData).toHaveBeenCalledOnce();
-    expect(getQueryData).toHaveBeenCalledWith(["user", "conversations"]);
+    expect(getQueriesData).toHaveBeenCalledOnce();
+    expect(getQueriesData).toHaveBeenCalledWith({
+      queryKey: ["user", "conversations"],
+    });
     expect(pauseConversationMock).toHaveBeenCalledOnce();
     expect(pauseConversationMock).toHaveBeenCalledWith("conversation-42", {
       keepSandboxAlive: false,
     });
     expect(cancelQueries.mock.invocationCallOrder[0]).toBeLessThan(
-      getQueryData.mock.invocationCallOrder[0]!,
+      getQueriesData.mock.invocationCallOrder[0]!,
     );
-    expect(getQueryData.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(getQueriesData.mock.invocationCallOrder[0]).toBeLessThan(
       pauseConversationMock.mock.invocationCallOrder[0]!,
     );
     expect(invalidateQueries.mock.calls).toEqual(

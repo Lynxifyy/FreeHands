@@ -307,6 +307,26 @@ describe("optimistic-user-message-store", () => {
     ]);
   });
 
+  it("restarts the timeout watchdog when a failed attempt is retried", () => {
+    const store = useOptimisticUserMessageStore.getState();
+    const id = store.enqueuePendingMessage({
+      conversationId: CONVO,
+      text: "retry me",
+    });
+    store.markPendingMessageError(id, "Rejected");
+
+    store.markPendingMessageSending(id);
+    vi.advanceTimersByTime(PENDING_MESSAGE_TIMEOUT_MS - 1);
+    expect(
+      useOptimisticUserMessageStore.getState().pendingMessages[0].status,
+    ).toBe("sending");
+
+    vi.advanceTimersByTime(1);
+    expect(
+      useOptimisticUserMessageStore.getState().pendingMessages[0].status,
+    ).toBe("error");
+  });
+
   it("refreshes the server history boundary when retrying a failed attempt", () => {
     const store = useOptimisticUserMessageStore.getState();
     const id = store.enqueuePendingMessage({

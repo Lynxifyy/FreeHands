@@ -80,8 +80,9 @@ export function ContextMenu({
 }: ContextMenuProps) {
   return (
     // Keyboard navigation is opt-in via `onKeyDown` (home automation kebab).
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- popup list hosts Escape/arrow handlers when provided
+
     <ul
+      role="menu"
       data-testid={testId}
       data-position={position}
       ref={ref}

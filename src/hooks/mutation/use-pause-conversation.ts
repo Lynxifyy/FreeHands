@@ -20,20 +20,16 @@ export const usePauseConversation = () => {
       }),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ["user", "conversations"] });
-      const previousConversations = queryClient.getQueryData([
-        "user",
-        "conversations",
-      ]);
+      const previousConversations = queryClient.getQueriesData({
+        queryKey: ["user", "conversations"],
+      });
 
       return { previousConversations };
     },
     onError: (_, __, context) => {
-      if (context?.previousConversations) {
-        queryClient.setQueryData(
-          ["user", "conversations"],
-          context.previousConversations,
-        );
-      }
+      context?.previousConversations?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
     },
     onSuccess: (data, variables) => {
       if (backend.kind !== "cloud") return;

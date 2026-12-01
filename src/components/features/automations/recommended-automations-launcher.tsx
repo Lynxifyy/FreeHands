@@ -153,8 +153,6 @@ export function RecommendedAutomationsLauncher({
       ) {
         return;
       }
-      launchInFlightRef.current = true;
-
       // The host's own Discord entry is a guided setup (connect the bot, then
       // build the server), like the Add-automation menu's Discord action: open
       // the automation form pre-filled with the Discord prompt.
@@ -179,6 +177,7 @@ export function RecommendedAutomationsLauncher({
 
       const prompt = getAutomationLaunchPrompt(automation);
 
+      launchInFlightRef.current = true;
       createConversation.mutate(
         {},
         {
@@ -201,7 +200,7 @@ export function RecommendedAutomationsLauncher({
             onLaunched?.();
             window.setTimeout(() => setMessageToSend(prompt), 0);
           },
-          onError: () => {
+          onSettled: () => {
             launchInFlightRef.current = false;
           },
         },

@@ -306,8 +306,8 @@ async function waitForService(name, url, timeoutMs = 30000) {
 //
 // This mode always launches both local backends (it never runs frontend-only),
 // so it asks for their routes unconditionally. Every target is IPv4 loopback:
-// the backends bind to `0.0.0.0`, which only accepts IPv4, but localhost can
-// resolve to ::1 first (notably on Windows).
+// the backends bind to `127.0.0.1`, but localhost can resolve to ::1 first
+// (notably on Windows).
 function buildLocalServiceRouteArgs(config) {
   return buildRouteArgs(
     getLocalServiceRoutes({
@@ -351,7 +351,7 @@ function startAgentServer(config) {
     [
       ...agentServerCmd.args,
       "--host",
-      "0.0.0.0",
+      "127.0.0.1",
       "--port",
       String(config.agentServerPort),
     ],
@@ -396,7 +396,7 @@ function startAutomationBackend(config) {
     [
       ...automationCmd.args,
       "--host",
-      "0.0.0.0",
+      "127.0.0.1",
       "--port",
       config.autoBackendPort.toString(),
     ],

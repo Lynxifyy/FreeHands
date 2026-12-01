@@ -155,18 +155,24 @@ RUN uv pip install --system "openhands-automation==${AUTOMATION_VERSION}" "openh
 
 RUN if [ -n "${AGENT_SERVER_SDK_GIT_REF}" ]; then \
       BASE_GIT_URL="git+${AGENT_SERVER_SDK_GIT_REPO}@${AGENT_SERVER_SDK_GIT_REF}" && \
-      uv pip install --system --force-reinstall \
-        "${BASE_GIT_URL}#subdirectory=openhands-sdk" \
-        "${BASE_GIT_URL}#subdirectory=openhands-tools" \
-        "${BASE_GIT_URL}#subdirectory=openhands-workspace"; \
+      { uv pip install --system --force-reinstall \
+          "${BASE_GIT_URL}#subdirectory=openhands-sdk" \
+          "${BASE_GIT_URL}#subdirectory=openhands-tools" \
+          "${BASE_GIT_URL}#subdirectory=openhands-workspace" \
+        || pip install --force-reinstall \
+          "${BASE_GIT_URL}#subdirectory=openhands-sdk" \
+          "${BASE_GIT_URL}#subdirectory=openhands-tools" \
+          "${BASE_GIT_URL}#subdirectory=openhands-workspace"; }; \
     fi
 
 # The SDK reads litellm's model map to advertise model capabilities, so install
 # the litellm fork (the DeepSeek V4/V4.1 entries upstream still lacks) on top
 # of the agent-server base image's stock litellm.
 RUN if [ -n "${LITELLM_GIT_REF}" ]; then \
-      uv pip install --system --force-reinstall \
-        "git+${LITELLM_GIT_REPO}@${LITELLM_GIT_REF}"; \
+      { uv pip install --system --force-reinstall \
+          "git+${LITELLM_GIT_REPO}@${LITELLM_GIT_REF}" \
+        || pip install --force-reinstall \
+          "git+${LITELLM_GIT_REPO}@${LITELLM_GIT_REF}"; }; \
     fi
 
 # ── ACP coding agents ────────────────────────────────────────────────────────

@@ -38,4 +38,21 @@ describe("withRetry", () => {
     );
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  it("aborts during the backoff sleep instead of running another attempt", async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const fn = vi.fn().mockRejectedValue(httpError(500));
+      const retry = withRetry(fn, 3, 60_000, controller.signal);
+
+      await vi.advanceTimersByTimeAsync(0);
+      controller.abort();
+
+      await expect(retry).rejects.toThrow("This operation was aborted");
+      expect(fn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

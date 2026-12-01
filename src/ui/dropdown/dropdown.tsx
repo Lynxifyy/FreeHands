@@ -160,7 +160,7 @@ export function Dropdown({
       className={cn("relative", fitContent ? "inline-block w-auto" : "w-full")}
       data-testid={testId}
       onMouseEnter={
-        openOnHover
+        openOnHover && !isDisabled
           ? () => {
               if (closeTimerRef.current) {
                 clearTimeout(closeTimerRef.current);
@@ -171,7 +171,7 @@ export function Dropdown({
           : undefined
       }
       onMouseLeave={
-        openOnHover
+        openOnHover && !isDisabled
           ? () => {
               if (closeTimerRef.current) {
                 clearTimeout(closeTimerRef.current);
@@ -203,7 +203,7 @@ export function Dropdown({
             fitContent={fitContent}
           />
           {loading && <LoadingSpinner />}
-          {clearable && selectedItem && (
+          {clearable && selectedItem && !isDisabled && (
             <ClearButton onClear={() => selectItem(null)} />
           )}
           <ToggleButton

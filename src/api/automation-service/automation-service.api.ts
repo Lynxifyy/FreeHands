@@ -1024,6 +1024,7 @@ class AutomationService {
           `${active.host.replace(/\/+$/, "")}${path}`,
           archive,
           {
+            withCredentials: active.authMode === "cookie",
             headers: {
               ...(await buildAutomationRequestHeaders()),
               ...headers,

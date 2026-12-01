@@ -60,6 +60,7 @@ class VideoDecoder(
             buffer.clear()
             buffer.put(frame.data)
             active.queueInputBuffer(index, 0, frame.data.size, frame.captureTimestampUs / 1000, 0)
+            drainOutput(active)
             if (frame.keyframe) {
                 awaitingKeyframe = false
             }
@@ -68,6 +69,28 @@ class VideoDecoder(
             onError("decoder rejected a frame: ${error.message.orEmpty()}")
             restart()
             false
+        }
+    }
+
+
+    private fun drainOutput(codec: MediaCodec) {
+        val info = MediaCodec.BufferInfo()
+        while (true) {
+            val index = try {
+                codec.dequeueOutputBuffer(info, 0)
+            } catch (error: IllegalStateException) {
+                onError("decoder output failed: ${error.message.orEmpty()}")
+                restart()
+                return
+            }
+            if (index == MediaCodec.INFO_TRY_AGAIN_LATER) return
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue
+            if (index < 0) continue
+            try {
+                codec.releaseOutputBuffer(index, true)
+            } catch (error: IllegalStateException) {
+                onError("failed to render a decoded frame: ${error.message.orEmpty()}")
+            }
         }
     }
 
@@ -111,28 +134,8 @@ class VideoDecoder(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, MAX_INPUT_SIZE)
             }
             val created = MediaCodec.createDecoderByType(MIME_TYPE)
-            created.setCallback(object : MediaCodec.Callback() {
-                override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
-
-                override fun onOutputBufferAvailable(
-                    codec: MediaCodec,
-                    index: Int,
-                    info: MediaCodec.BufferInfo,
-                ) {
-                    try {
-                        codec.releaseOutputBuffer(index, true)
-                    } catch (error: IllegalStateException) {
-                        onError("failed to render a decoded frame: ${error.message.orEmpty()}")
-                    }
-                }
-
-                override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
-                    onError("decoder error: ${error.diagnosticInfo.orEmpty()}")
-                    restart()
-                }
-
-                override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
-            })
+            // Synchronous mode: submit() owns both queues. Mixing
+            // setCallback() with dequeueInputBuffer() throws every frame.
             created.configure(format, surface, null, 0)
             created.start()
             synchronized(lock) {

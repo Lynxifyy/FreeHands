@@ -391,6 +391,16 @@ export function SidebarRailBody({
               data-testid="collapsed-backend-selector-link"
               aria-label={t(I18nKey.BACKEND$MANAGE)}
               aria-expanded={collapsedBackendPopoverOpen}
+              onClick={() =>
+                setCollapsedBackendPopoverOpen(!collapsedBackendPopoverOpen)
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setCollapsedBackendPopoverOpen(false);
+                  event.currentTarget.focus();
+                }
+              }}
               onMouseDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

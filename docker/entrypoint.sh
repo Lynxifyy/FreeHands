@@ -381,7 +381,7 @@ if command -v uvicorn >/dev/null 2>&1; then
     --timeout-keep-alive 75 \
     --backlog 2048 &
   PIDS+=($!)
-elif python -c "import openhands.automation" 2>/dev/null; then
+elif python3 -c "import openhands.automation" 2>/dev/null; then
   python -m uvicorn openhands.automation.app:app \
     --host "$INTERNAL_BIND_HOST" \
     --port "$AUTOMATION_PORT" \

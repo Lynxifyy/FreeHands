@@ -13,6 +13,15 @@ fi
 
 auth=(-H "Authorization: Bearer ${key}")
 
+require_id() {
+  local id="${1:-}"
+  if [[ ! "$id" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "invalid phone id: expected letters, digits, _ or -" >&2
+    exit 2
+  fi
+  printf '%s' "$id"
+}
+
 usage() {
   cat <<'USAGE'
 Usage:
@@ -28,22 +37,26 @@ cmd="${1:-}"
 case "$cmd" in
   create)
     name="${2:-freehands-review}"
-    body="$(printf '{"name":"%s"}' "$name")"
+    body="$(jq -nc --arg name "$name" '{name: $name}')"
     curl -sS -X POST "${api}/phones?wait=ready" "${auth[@]}" \
       -H 'content-type: application/json' -d "$body"
     ;;
   observe)
-    curl -sS "${api}/phones/${2:?id required}/observe" "${auth[@]}"
+    id="$(require_id "${2:-}")"
+    curl -sS "${api}/phones/${id}/observe" "${auth[@]}"
     ;;
   shot)
-    curl -sS "${api}/phones/${2:?id required}/screenshot" "${auth[@]}" -o "${3:?output path required}"
+    id="$(require_id "${2:-}")"
+    curl -sS "${api}/phones/${id}/screenshot" "${auth[@]}" -o "${3:?output path required}"
     echo "saved ${3}"
     ;;
   park)
-    curl -sS -X POST "${api}/phones/${2:?id required}/park" "${auth[@]}"
+    id="$(require_id "${2:-}")"
+    curl -sS -X POST "${api}/phones/${id}/park" "${auth[@]}"
     ;;
   delete)
-    curl -sS -X DELETE "${api}/phones/${2:?id required}" "${auth[@]}"
+    id="$(require_id "${2:-}")"
+    curl -sS -X DELETE "${api}/phones/${id}" "${auth[@]}"
     ;;
   *)
     usage

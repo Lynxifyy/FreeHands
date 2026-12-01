@@ -17,6 +17,38 @@ export type PendingUserMessageStatus = "sending" | "error";
  */
 export const PENDING_MESSAGE_TIMEOUT_MS = 150_000;
 
+const pendingTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearPendingTimeout(id: string): void {
+  const timer = pendingTimeouts.get(id);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    pendingTimeouts.delete(id);
+  }
+}
+
+function schedulePendingTimeout(
+  id: string,
+  get: () => {
+    pendingMessages: PendingUserMessage[];
+    markPendingMessageError: (id: string, errorMessage?: string) => void;
+  },
+): void {
+  clearPendingTimeout(id);
+  pendingTimeouts.set(
+    id,
+    setTimeout(() => {
+      pendingTimeouts.delete(id);
+      const current = get().pendingMessages.find(
+        (message) => message.id === id,
+      );
+      if (current?.status === "sending") {
+        get().markPendingMessageError(id, "Send timed out");
+      }
+    }, PENDING_MESSAGE_TIMEOUT_MS),
+  );
+}
+
 export interface PendingUserMessage {
   id: string;
   /**
@@ -154,26 +186,24 @@ export const useOptimisticUserMessageStore = create<OptimisticUserMessageStore>(
       // Watchdog: if the server echo never lands (WS dropped, server crashed,
       // network partition), flip this entry to "error" so the user gets a
       // retry link instead of a permanently-pinned "Sending…" bubble.
-      setTimeout(() => {
-        const current = get().pendingMessages.find((m) => m.id === id);
-        if (current?.status === "sending") {
-          get().markPendingMessageError(id, "Send timed out");
-        }
-      }, PENDING_MESSAGE_TIMEOUT_MS);
+      schedulePendingTimeout(id, get);
 
       return id;
     },
 
-    markPendingMessageError: (id, errorMessage) =>
+    markPendingMessageError: (id, errorMessage) => {
+      clearPendingTimeout(id);
       set((state) => ({
         pendingMessages: state.pendingMessages.map((message) =>
           message.id === id
             ? { ...message, status: "error", errorMessage }
             : message,
         ),
-      })),
+      }));
+    },
 
-    markPendingMessageSending: (id) =>
+    markPendingMessageSending: (id) => {
+      schedulePendingTimeout(id, get);
       set((state) => ({
         pendingMessages: state.pendingMessages.map((message) =>
           message.id === id
@@ -185,14 +215,17 @@ export const useOptimisticUserMessageStore = create<OptimisticUserMessageStore>(
               }
             : message,
         ),
-      })),
+      }));
+    },
 
-    removePendingMessage: (id) =>
+    removePendingMessage: (id) => {
+      clearPendingTimeout(id);
       set((state) => ({
         pendingMessages: state.pendingMessages.filter(
           (message) => message.id !== id,
         ),
-      })),
+      }));
+    },
 
     consumeMatchingPendingMessage: (conversationId, content, event) => {
       let consumed: PendingUserMessage | null = null;
@@ -225,11 +258,16 @@ export const useOptimisticUserMessageStore = create<OptimisticUserMessageStore>(
           ]),
         };
       });
-      return consumed;
+      const matched = consumed as PendingUserMessage | null;
+      if (matched) clearPendingTimeout(matched.id);
+      return matched;
     },
 
-    clearPendingMessages: () =>
-      set(() => ({ pendingMessages: [], confirmedEventIds: new Set() })),
+    clearPendingMessages: () => {
+      pendingTimeouts.forEach((timer) => clearTimeout(timer));
+      pendingTimeouts.clear();
+      set(() => ({ pendingMessages: [], confirmedEventIds: new Set() }));
+    },
 
     reassignPendingMessages: (fromConversationId, toConversationId) =>
       set((state) => ({

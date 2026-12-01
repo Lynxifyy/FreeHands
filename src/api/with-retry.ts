@@ -44,8 +44,23 @@ export async function withRetry<T>(
       // Jitter spreads parallel callers instead of retrying in lockstep.
       const delay = baseDelayMs * 2 ** attempt * (0.5 + Math.random() * 0.5);
 
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, delay);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, delay);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(
+            signal?.reason ??
+              new DOMException("The operation was aborted", "AbortError"),
+          );
+        };
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        signal?.addEventListener("abort", onAbort, { once: true });
       });
     }
   }

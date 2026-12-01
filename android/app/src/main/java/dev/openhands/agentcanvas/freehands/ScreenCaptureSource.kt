@@ -320,10 +320,9 @@ class ScreenCaptureSource(
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            // The user revoked capture from the system UI: stop cleanly so the
-            // service can report that the feed ended rather than streaming
-            // black frames.
-            running = false
+            // The user revoked capture from the system UI: release the
+            // encoder, virtual display, and decoder instead of leaking them.
+            stop()
         }
     }
 

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import dev.openhands.agentcanvas.BuildConfig
@@ -117,16 +118,17 @@ class AgentExecutionService : Service() {
 
         startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.freehands_notification_running)))
 
-        val profile = DeviceProfileDetector.detect()
+        val detectedProfile = DeviceProfileDetector.detect()
+        profile = detectedProfile
         val sessionRecorder = SessionRecorder(java.io.File(filesDir, RECORDINGS_DIRECTORY))
         recorder = sessionRecorder
 
-        val tier = profile.suggestedTier()
+        val tier = detectedProfile.suggestedTier()
         val settings = CaptureGeometry.forScreen(
-            screenWidth = profile.screenWidth.takeIf { it > 0 } ?: ScrcpyBridge.DEFAULT_WIDTH,
-            screenHeight = profile.screenHeight.takeIf { it > 0 } ?: ScrcpyBridge.DEFAULT_HEIGHT,
+            screenWidth = detectedProfile.screenWidth.takeIf { it > 0 } ?: ScrcpyBridge.DEFAULT_WIDTH,
+            screenHeight = detectedProfile.screenHeight.takeIf { it > 0 } ?: ScrcpyBridge.DEFAULT_HEIGHT,
             tier = tier,
-            fps = profile.suggestedFps(),
+            fps = detectedProfile.suggestedFps(),
         )
         val nativeBridge = ScrcpyBridge(
             width = settings.width,
@@ -181,8 +183,8 @@ class AgentExecutionService : Service() {
             sessionRecorder.record(
                 SessionRecorder.EVENT_SERVICE_START,
                 JSONObject()
-                    .put("model", profile.model)
-                    .put("sdkInt", profile.sdkInt)
+                    .put("model", detectedProfile.model)
+                    .put("sdkInt", detectedProfile.sdkInt)
                     .put("tier", tier.name)
                     .put("width", settings.width)
                     .put("height", settings.height)
@@ -204,6 +206,15 @@ class AgentExecutionService : Service() {
      * reports the missing piece rather than refusing to start.
      */
     private fun startCapture(capturePipeline: CapturePipeline, settings: CaptureSettings) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && CaptureConsent.isGranted) {
+            // Android 14 requires the mediaProjection service type to be
+            // active before the projection is used.
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(getString(R.string.freehands_notification_running)),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+            )
+        }
         val projection = CaptureConsent.consume(this)
         if (projection == null) {
             val message = getString(R.string.freehands_error_capture_consent)
@@ -234,9 +245,9 @@ class AgentExecutionService : Service() {
     private fun buildInference(): LocalInferenceService = LocalInferenceService(
         local = LiteLLMInference.open(this),
         cloud = OpenHandsCloudInference.fromConfig(
-            baseUrl = BuildConfig.FREEFHANDS_CLOUD_BASE_URL,
-            apiKey = BuildConfig.FREEFHANDS_CLOUD_API_KEY,
-            model = BuildConfig.FREEFHANDS_CLOUD_MODEL,
+            baseUrl = BuildConfig.FREEHANDS_CLOUD_BASE_URL,
+            apiKey = BuildConfig.FREEHANDS_CLOUD_API_KEY,
+            model = BuildConfig.FREEHANDS_CLOUD_MODEL,
         ),
         connectivity = ConnectivityProbe { isOnline() },
     )

@@ -893,14 +893,10 @@ def _assert_public_http_url(url: str) -> None:
             ip = ipaddress.ip_address(address)
         except ValueError:
             continue
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_reserved
-            or ip.is_multicast
-            or ip.is_unspecified
-        ):
+        # IPv4-mapped IPv6 (::ffff:127.0.0.1) reports itself as non-loopback
+        # and non-private; inspect the embedded IPv4 address instead.
+        ip = ip.ipv4_mapped or ip
+        if not ip.is_global or ip.is_multicast:
             raise RuntimeError(f"Blocked non-public address: {ip}")
 
 

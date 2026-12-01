@@ -890,7 +890,13 @@ class AgentServerConversationService {
         git_provider: (gitProvider as Provider | null | undefined) ?? null,
       });
     } else {
-      removeStoredConversationMetadata(conversationId);
+      // Only clear the repository fields: the same record also carries the
+      // active profile, planner link, plugins, and workspace selection.
+      mergeStoredConversationMetadata(conversationId, {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+      });
     }
     const [conversation] = await this.batchGetAppConversations([
       conversationId,
