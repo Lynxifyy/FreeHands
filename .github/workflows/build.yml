@@ -9,9 +9,9 @@ name: Android APK
 #                      GitHub Release created by release-please.
 #   workflow_dispatch: manual escape hatch for any ref.
 #
-# The release APK is signed with the debug keystore so it installs on a device
-# (`adb install -r`). Publishing to Google Play would need a real upload
-# keystore in secrets; that is deliberately out of scope here.
+# Release builds use the permanent upload key from repository secrets. Pull
+# requests and local builds fall back to the debug key so QA can still install
+# them; the release job refuses to publish an APK without the real key.
 on:
   workflow_dispatch:
   pull_request:
@@ -100,13 +100,40 @@ jobs:
           sed -i -E "s/versionCode [0-9]+/versionCode $code/" android/app/build.gradle
           sed -i -E "s/versionName \"[^\"]*\"/versionName \"$version\"/" android/app/build.gradle
 
+      - name: Decode release signing key
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FREEHANDS_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::FREEHANDS_RELEASE_KEYSTORE_BASE64 is not configured"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/signing/freehands-release.jks"
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Build release APK (debug-signed for sideloading)
+      - name: Build release APK
         working-directory: android
+        env:
+          FREEHANDS_RELEASE_KEYSTORE: ${{ runner.temp }}/signing/freehands-release.jks
+          FREEHANDS_RELEASE_STORE_PASSWORD: ${{ secrets.FREEHANDS_RELEASE_STORE_PASSWORD }}
+          FREEHANDS_RELEASE_KEY_ALIAS: ${{ secrets.FREEHANDS_RELEASE_KEY_ALIAS }}
+          FREEHANDS_RELEASE_KEY_PASSWORD: ${{ secrets.FREEHANDS_RELEASE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify release signing certificate
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" verify --print-certs \
+            android/app/build/outputs/apk/release/app-release.apk | tee /tmp/apk-certs.txt
+          grep -q "CN=FreeHands" /tmp/apk-certs.txt
 
       - name: Collect APKs
         run: |
