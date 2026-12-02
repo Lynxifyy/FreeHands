@@ -210,7 +210,11 @@ function readClientPin() {
   const pkg = JSON.parse(
     readFileSync(join(projectRoot, "package.json"), "utf-8"),
   );
-  return pkg.dependencies?.[CLIENT_PACKAGE_NAME] ?? null;
+  const pin = pkg.dependencies?.[CLIENT_PACKAGE_NAME] ?? null;
+  if (pin?.startsWith("file:")) {
+    return /-(\d+\.\d+\.\d+)/.exec(pin)?.[1] ?? pin;
+  }
+  return pin;
 }
 
 /**

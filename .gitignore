@@ -32,6 +32,8 @@ __pycache__
 ralph/
 .vercel
 *.tgz
+# Patched dependency tarballs are source, not build output.
+!vendor/openhands-typescript-client-*.tgz
 
 # Local runtime artifacts produced by static-server / agent-server runs
 workspace/
