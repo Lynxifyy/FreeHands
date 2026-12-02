@@ -68,6 +68,13 @@ export function useApplyConversationAgentMode() {
 
       try {
         if (mode === "complex") {
+          if (!isLocal) {
+            // Cloud has no OpenCode readiness probe and no local binary to
+            // verify, so the mode would launch an ACP profile that may not
+            // exist. Keep Complex Code on a backend we can actually check.
+            displayErrorToast(t(I18nKey.COMPLEX_CODE$OPENCODE_MISSING));
+            return { ok: false };
+          }
           // OpenCode lives on the agent server. Check it before switching so a
           // missing binary or missing credentials becomes an actionable
           // message instead of an opaque launch failure. When the binary is

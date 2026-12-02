@@ -116,7 +116,18 @@ class AgentExecutionService : Service() {
         }
         started = true
 
-        startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.freehands_notification_running)))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(getString(R.string.freehands_notification_running)),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+        } else {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(getString(R.string.freehands_notification_running)),
+            )
+        }
 
         val detectedProfile = DeviceProfileDetector.detect()
         profile = detectedProfile
@@ -212,7 +223,8 @@ class AgentExecutionService : Service() {
             startForeground(
                 NOTIFICATION_ID,
                 buildNotification(getString(R.string.freehands_notification_running)),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
             )
         }
         val projection = CaptureConsent.consume(this)
@@ -225,7 +237,8 @@ class AgentExecutionService : Service() {
         val source = ScreenCaptureSource(
             pipeline = capturePipeline,
             settings = settings,
-            screenDensity = profile.screenDensity,
+            screenDensity = profile.screenDensity.takeIf { it > 0 }
+                ?: android.util.DisplayMetrics.DENSITY_DEFAULT,
             onError = { message ->
                 recorder?.record(SessionRecorder.EVENT_ERROR, JSONObject().put("message", message))
                 AgentRuntime.update { it.copy(lastError = message) }

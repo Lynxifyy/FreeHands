@@ -3,6 +3,7 @@ package dev.openhands.agentcanvas.freehands
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.view.Surface
+import java.nio.BufferOverflowException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -58,13 +59,30 @@ class VideoDecoder(
             }
             val buffer: ByteBuffer = active.getInputBuffer(index) ?: return false
             buffer.clear()
+            if (frame.data.size > buffer.capacity()) {
+                onError("encoded frame is larger than the decoder input buffer")
+                return false
+            }
             buffer.put(frame.data)
-            active.queueInputBuffer(index, 0, frame.data.size, frame.captureTimestampUs / 1000, 0)
+            val flags = if (frame.keyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+            active.queueInputBuffer(
+                index,
+                0,
+                frame.data.size,
+                frame.captureTimestampUs,
+                flags,
+            )
             drainOutput(active)
+            if (synchronized(lock) { codec } !== active) {
+                return false
+            }
             if (frame.keyframe) {
                 awaitingKeyframe = false
             }
             true
+        } catch (error: BufferOverflowException) {
+            onError("encoded frame did not fit the decoder input buffer")
+            false
         } catch (error: IllegalStateException) {
             onError("decoder rejected a frame: ${error.message.orEmpty()}")
             restart()

@@ -21,6 +21,8 @@ export interface ConversationLaunch {
   /** Unset when the launch sends the global `agent_settings` instead. */
   agentProfileId?: string;
   agentProfileKind?: AgentKind;
+  /** Resolved profile name, used to keep non-Oli cloud profiles branded. */
+  agentProfileName?: string;
   /** Runs the agent profile with this LLM profile instead of its own. */
   llmProfileOverride?: string;
   /** The LLM profile the launch runs, when Canvas can tell. */
@@ -118,17 +120,30 @@ export async function resolveConversationLaunch({
         // rejects it with an error the user can act on.
         llmProfileOverride = selectedLlmProfile;
       } else if (!llmProfileExists || !llmProfile) {
-        // No per-launch override on this server: run agent_settings at the
-        // cost of the profile's other fields. A requested LLM is dropped
-        // instead, keeping the profile.
-        if (!llmProfileExists) {
-          console.warn(
-            `Agent profile "${profile.name}" references missing ` +
-              `LLM profile "${profile.llm_profile_ref}"; ` +
-              "launching from agent_settings instead.",
-          );
+        if (isCloud) {
+          // Cloud resolves the profile server-side; dropping it here would
+          // also drop its persona and tools. Keep the profile and let the
+          // server report a genuinely dangling LLM ref.
+          if (!llmProfileExists) {
+            console.warn(
+              `Agent profile "${profile.name}" references missing ` +
+                `LLM profile "${profile.llm_profile_ref}"; ` +
+                "keeping the profile on the cloud launch.",
+            );
+          }
+        } else {
+          // No per-launch override on this server: run agent_settings at the
+          // cost of the profile's other fields. A requested LLM is dropped
+          // instead, keeping the profile.
+          if (!llmProfileExists) {
+            console.warn(
+              `Agent profile "${profile.name}" references missing ` +
+                `LLM profile "${profile.llm_profile_ref}"; ` +
+                "launching from agent_settings instead.",
+            );
+          }
+          prefersAgentSettings = true;
         }
-        prefersAgentSettings = true;
       }
     }
   }
@@ -171,6 +186,7 @@ export async function resolveConversationLaunch({
   return {
     agentProfileId: requestedAgentProfileId,
     agentProfileKind: profile?.agent_kind,
+    agentProfileName: profile?.name,
     llmProfileOverride,
     llmProfile:
       profile?.agent_kind === "openhands"
@@ -206,10 +222,14 @@ export async function launchConversation(
 function launchProfileOptions(
   launch: ConversationLaunch,
 ): Partial<CreateConversationOptions> {
-  if (!launch.agentProfileId) return {};
+  const profileName = launch.agentProfileName
+    ? { agentProfileName: launch.agentProfileName }
+    : {};
+  if (!launch.agentProfileId) return profileName;
   return {
     agentProfileId: launch.agentProfileId,
     agentProfileKind: launch.agentProfileKind,
+    ...profileName,
     // Title generation uses the same LLM as the agent (#16885).
     agentLlmProfileRef: launch.llmProfile,
     ...(launch.llmProfileOverride

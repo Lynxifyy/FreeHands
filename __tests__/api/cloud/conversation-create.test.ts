@@ -126,7 +126,7 @@ describe("AgentServerConversationService cloud branch", () => {
     ).toContain("ROUTE_AT_CONVERSATION_START");
   });
 
-  it("createConversation omits agent_launch_additions on the cloud path when the toggle is off", async () => {
+  it("createConversation injects the Oli persona on a baseline cloud launch", async () => {
     fetchMock.mockResolvedValue(
       mockJsonResponse({
         id: "task-125",
@@ -146,12 +146,16 @@ describe("AgentServerConversationService cloud branch", () => {
     });
 
     const [, init] = getFetchCall(fetchMock);
-    const requestBody = getJsonBody(init);
+    const requestBody = getJsonBody(init) as {
+      agent_launch_additions?: { system_message_suffix_append?: string };
+    };
 
-    expect(requestBody).not.toHaveProperty("agent_launch_additions");
+    expect(
+      requestBody.agent_launch_additions?.system_message_suffix_append,
+    ).toContain("You are Oli");
   });
 
-  it("createConversation omits agent_launch_additions on the cloud path when no meta-profile is active", async () => {
+  it("createConversation omits the router instruction when no meta-profile is active", async () => {
     // The toggle is on, but with no active meta-profile the agent-server
     // does not attach `route_task_to_model`, so the instruction must not be
     // emitted (the router would have nothing to call).
@@ -176,9 +180,64 @@ describe("AgentServerConversationService cloud branch", () => {
     });
 
     const [, init] = getFetchCall(fetchMock);
-    const requestBody = getJsonBody(init);
+    const requestBody = getJsonBody(init) as {
+      agent_launch_additions?: { system_message_suffix_append?: string };
+    };
 
-    expect(requestBody).not.toHaveProperty("agent_launch_additions");
+    const suffix =
+      requestBody.agent_launch_additions?.system_message_suffix_append;
+    expect(suffix).toContain("You are Oli");
+    expect(suffix).not.toContain("ROUTE_AT_CONVERSATION_START");
+  });
+
+  it("createConversation does not brand an ACP profile as Oli", async () => {
+    fetchMock.mockResolvedValue(
+      mockJsonResponse({
+        id: "task-127",
+        created_by_user_id: null,
+        status: "WORKING",
+        detail: null,
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2026-05-06T00:00:00Z",
+        updated_at: "2026-05-06T00:00:00Z",
+      }),
+    );
+
+    await AgentServerConversationService.createConversation({
+      initialUserMsg: "fix the bug",
+      agentProfileKind: "acp",
+      agentProfileName: "Claude Code",
+    });
+
+    const [, init] = getFetchCall(fetchMock);
+    expect(getJsonBody(init)).not.toHaveProperty("agent_launch_additions");
+  });
+
+  it("createConversation does not brand a custom OpenHands profile as Oli", async () => {
+    fetchMock.mockResolvedValue(
+      mockJsonResponse({
+        id: "task-128",
+        created_by_user_id: null,
+        status: "WORKING",
+        detail: null,
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2026-05-06T00:00:00Z",
+        updated_at: "2026-05-06T00:00:00Z",
+      }),
+    );
+
+    await AgentServerConversationService.createConversation({
+      initialUserMsg: "fix the bug",
+      agentProfileKind: "openhands",
+      agentProfileName: "Reviewer",
+    });
+
+    const [, init] = getFetchCall(fetchMock);
+    expect(getJsonBody(init)).not.toHaveProperty("agent_launch_additions");
   });
 
   it("getStartTask polls /api/v1/app-conversations/start-tasks?ids= directly", async () => {

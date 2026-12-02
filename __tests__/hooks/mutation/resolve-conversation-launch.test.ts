@@ -84,3 +84,32 @@ describe("resolveConversationLaunch with a requested LLM profile", () => {
     expect(launch.llmProfileOverride).toBeUndefined();
   });
 });
+
+describe("resolveConversationLaunch on cloud", () => {
+  afterEach(() => vi.resetAllMocks());
+
+  it("keeps the requested profile when its LLM ref is missing", async () => {
+    listAgentProfiles.mockResolvedValue({
+      profiles: [{ ...PARENT_PROFILE, llm_profile_ref: "deleted-profile" }],
+      active_agent_profile_id: null,
+    });
+    listLlmProfiles.mockResolvedValue({
+      profiles: [{ name: "fast" }],
+      active_profile: "fast",
+    });
+
+    const launch = await resolveConversationLaunch({
+      queryClient: new QueryClient(),
+      backendId: "cloud-1",
+      orgId: "org-1",
+      isCloud: true,
+      agentProfileId: "profile-1",
+    });
+
+    expect(launch).toMatchObject({
+      agentProfileId: "profile-1",
+      agentProfileName: "reviewer",
+      agentProfileKind: "openhands",
+    });
+  });
+});

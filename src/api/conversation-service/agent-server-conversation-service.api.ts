@@ -13,6 +13,8 @@ import {
 } from "@openhands/typescript-client/clients";
 import { v4 as uuidv4 } from "uuid";
 import { AgentKind, Provider } from "#/types/settings";
+import { OLI_AGENT_PROFILE_NAME, OLI_PERSONA } from "#/constants/oli-agent";
+import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
 import {
@@ -446,6 +448,8 @@ export interface CreateConversationOptions {
   // encrypted-settings builder; cloud sends it as a flat request field.
   agentProfileId?: string;
   agentProfileKind?: AgentKind;
+  /** Resolved profile name; cloud uses it to avoid branding custom profiles. */
+  agentProfileName?: string;
   /**
    * Whether the first message should be routed through the active Model
    * Router. Only consumed on the cloud path — the local path reads the
@@ -526,6 +530,7 @@ class AgentServerConversationService {
       sandboxId,
       agentProfileId,
       agentProfileKind,
+      agentProfileName,
       agentLlmProfileRef,
       agentLlmProfileOverride,
     } = options;
@@ -545,6 +550,20 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
+      const normalizedProfileName = agentProfileName?.trim().toLowerCase();
+      const isCustomOpenHandsProfile =
+        agentProfileKind !== "acp" &&
+        normalizedProfileName != null &&
+        normalizedProfileName !== OLI_AGENT_PROFILE_NAME.toLowerCase() &&
+        normalizedProfileName !==
+          WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME.toLowerCase();
+      const oliSuffix =
+        agentProfileKind === "acp" || isCustomOpenHandsProfile
+          ? null
+          : OLI_PERSONA;
+      const launchSuffix = [routerAtStartSuffix, oliSuffix]
+        .filter(Boolean)
+        .join("\n\n");
       const request: AppConversationStartRequest = {
         initial_message: initialUserMsg
           ? {
@@ -561,10 +580,10 @@ class AgentServerConversationService {
         agent_type: agentType,
         sandbox_id: sandboxId ?? null,
         agent_profile_id: agentProfileId ?? null,
-        ...(routerAtStartSuffix
+        ...(launchSuffix
           ? {
               agent_launch_additions: {
-                system_message_suffix_append: routerAtStartSuffix,
+                system_message_suffix_append: launchSuffix,
               },
             }
           : {}),

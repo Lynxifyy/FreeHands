@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import GitService from "#/api/git-service/git-service.api";
 import { GitRepository } from "#/types/git";
 import { Provider } from "#/types/settings";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 
 export function useSearchRepositories(
   query: string,
@@ -9,9 +10,19 @@ export function useSearchRepositories(
   disabled?: boolean,
   pageSize: number = 100,
 ) {
+  const { backend, orgId } = useActiveBackend();
+
   // For backward compatibility, return the items array directly
   return useQuery<GitRepository[]>({
-    queryKey: ["repositories", "search", query, selectedProvider, pageSize],
+    queryKey: [
+      "repositories",
+      "search",
+      backend.id,
+      orgId,
+      query,
+      selectedProvider,
+      pageSize,
+    ],
     queryFn: async () => {
       if (!selectedProvider) {
         return [];

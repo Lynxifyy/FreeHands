@@ -11,42 +11,46 @@ export function useUrlSearch(
   const [isUrlSearchLoading, setIsUrlSearchLoading] = useState(false);
 
   useEffect(() => {
-    const handleUrlSearch = async () => {
-      // Guard against null/undefined provider to prevent sending
-      // requests via the cloud proxy before providers have loaded
-      if (!provider) {
-        setUrlSearchResults([]);
-        return;
+    // Guard against null/undefined provider to prevent sending requests via
+    // the cloud proxy before providers have loaded.
+    if (!provider) {
+      setUrlSearchResults([]);
+      return;
+    }
+
+    if (!inputValue.startsWith("https://")) {
+      setUrlSearchResults([]);
+      return;
+    }
+
+    const match = inputValue.match(/https:\/\/[^/]+\/([^/]+\/[^/]+)/);
+    if (!match) {
+      setUrlSearchResults([]);
+      return;
+    }
+
+    const repoName = match[1];
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setIsUrlSearchLoading(true);
+      try {
+        const repositories = await GitService.searchGitRepositories(
+          repoName,
+          provider,
+          3,
+        );
+        if (!cancelled) setUrlSearchResults(repositories.items);
+      } catch {
+        if (!cancelled) setUrlSearchResults([]);
+      } finally {
+        if (!cancelled) setIsUrlSearchLoading(false);
       }
+    }, 300);
 
-      if (inputValue.startsWith("https://")) {
-        const match = inputValue.match(/https:\/\/[^/]+\/([^/]+\/[^/]+)/);
-        if (match) {
-          const repoName = match[1];
-
-          setIsUrlSearchLoading(true);
-          try {
-            const repositories = await GitService.searchGitRepositories(
-              repoName,
-              provider,
-              3,
-            );
-
-            setUrlSearchResults(repositories.items);
-          } catch {
-            setUrlSearchResults([]);
-          } finally {
-            setIsUrlSearchLoading(false);
-          }
-        } else {
-          setUrlSearchResults([]);
-        }
-      } else {
-        setUrlSearchResults([]);
-      }
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
     };
-
-    handleUrlSearch();
   }, [inputValue, provider]);
 
   return { urlSearchResults, isUrlSearchLoading };
