@@ -177,6 +177,23 @@ RUN if [ -n "${LITELLM_GIT_REF}" ]; then \
           "git+${LITELLM_GIT_REPO}@${LITELLM_GIT_REF}"; }; \
     fi
 
+# FastAPI 0.165 calls `opentelemetry._logs.get_logger()` with positional
+# version and provider arguments. opentelemetry-api 1.46 made them keyword-only,
+# which turns every request into a TypeError. Keep the coherent 1.45 line until
+# FastAPI accepts the 1.46 signature.
+RUN uv pip install --system \
+      "opentelemetry-api==1.45.0" \
+      "opentelemetry-sdk==1.45.0" \
+      "opentelemetry-proto==1.45.0" \
+      "opentelemetry-semantic-conventions==0.66b0" \
+      "opentelemetry-instrumentation==0.66b0" \
+      "opentelemetry-instrumentation-threading==0.66b0" \
+      "opentelemetry-exporter-otlp-proto-common==1.45.0" \
+      "opentelemetry-exporter-otlp-proto-grpc==1.45.0" \
+      "opentelemetry-exporter-otlp-proto-http==1.45.0" \
+      "opentelemetry-exporter-otlp-common==0.66b0" \
+      "opentelemetry-exporter-http-transport==0.66b0"
+
 # ── ACP coding agents ────────────────────────────────────────────────────────
 # The upstream agent-server base image preinstalls claude-code, codex and
 # gemini-cli but not OpenCode. Complex Code runs OpenCode, so install it here
