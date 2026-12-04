@@ -36,4 +36,5 @@ Thumbs.db
 # Misc
 artifacts/
 *.tgz
+!vendor/*.tgz
 *.log
