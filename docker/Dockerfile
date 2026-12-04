@@ -31,6 +31,8 @@ WORKDIR /build
 
 # Cache-friendly: package files first
 COPY package.json package-lock.json ./
+# The client is pinned with `file:vendor/...`, so it must exist before npm ci.
+COPY vendor/ ./vendor/
 RUN npm ci
 
 # Copy everything needed for the build
