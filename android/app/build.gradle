@@ -32,8 +32,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Bumped per release so the in-app updater can compare builds.
-        versionCode 1034002
-        versionName "1.34.2"
+        versionCode 1035000
+        versionName "1.35.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Cloud inference endpoint and model. Supplied at build time; the API
         // key is entered at runtime and never compiled into the APK.
