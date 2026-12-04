@@ -11,9 +11,9 @@ describe("normalizeLlmModelId", () => {
     expect(normalizeLlmModelId("gemini", "gemini-2.5-pro")).toBe(
       "gemini/gemini-2.5-pro",
     );
-    expect(
-      normalizeLlmModelId("gemini", "vertex_ai_beta/gemini-2.5-pro"),
-    ).toBe("gemini/gemini-2.5-pro");
+    expect(normalizeLlmModelId("gemini", "vertex_ai_beta/gemini-2.5-pro")).toBe(
+      "gemini/gemini-2.5-pro",
+    );
     expect(normalizeLlmModelId("gemini", "vertex_ai/gemini-2.5-pro")).toBe(
       "gemini/gemini-2.5-pro",
     );

@@ -31,7 +31,6 @@ import {
   BACKEND_URL,
   SESSION_API_KEY,
   PUBLIC_MODE_URL,
-  seedLocalStorage,
   routeSessionApiKey,
   dismissAnalyticsModal,
   waitForTestId,

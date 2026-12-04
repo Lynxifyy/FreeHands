@@ -79,7 +79,19 @@ export function McpServerHealthSection({
   const { health, probe, reauthorize } = useMcpServerHealth(server);
   const { mutate: updateMcpServer } = useUpdateMcpServer();
 
-  if (backend.kind === "cloud" && server.type === "stdio") return null;
+  if (backend.kind === "cloud" && server.type === "stdio") {
+    // The probe cannot see a process that lives inside the cloud sandbox, so
+    // report where it runs instead of pretending there is no health row.
+    return (
+      <div
+        className="flex items-center gap-2 text-xs text-text-tertiary"
+        data-testid={`mcp-health-sandbox-side-${server.id}`}
+      >
+        <span className="size-2 rounded-full bg-text-tertiary" aria-hidden />
+        {t(I18nKey.MCP$HEALTH_SANDBOX_SIDE)}
+      </div>
+    );
+  }
 
   const isChecking = health.status === "checking";
   const isFailed = health.status === "failed";
@@ -180,6 +192,7 @@ export function McpServerHealthSection({
             data-testid={`mcp-health-reauthorize-${server.id}`}
             className={actionClassName}
             onClick={() => void handleReauthorize()}
+            disabled={isChecking}
           >
             {t(I18nKey.MCP$HEALTH_REAUTHORIZE)}
           </button>

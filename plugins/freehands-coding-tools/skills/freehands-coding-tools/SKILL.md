@@ -18,7 +18,8 @@ conversation's workspace path before using any file or git tool.
 ## Tool groups
 
 - **Git:** `git_status`, `git_diff`, `git_log`, `git_show`, `git_blame`,
-  `git_branches`, `git_stash_list`.
+  `git_branches`, `git_stash_list`, `git_identity` (the name and email git
+  will actually use, including the agent's `GIT_*` overrides).
 - **Verify:** `list_project_commands`, `run_tests`, `run_lint`,
   `run_typecheck`, `run_build`, `run_format_check`, `run_project_script`.
 - **Dependencies:** `dependency_audit`, `outdated_dependencies`, `license_scan`.

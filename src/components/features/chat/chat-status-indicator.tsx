@@ -18,7 +18,7 @@ function ChatStatusIndicator({
         "w-full max-w-full rounded-[100px] p-1 bg-surface flex items-center gap-1",
       )}
     >
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout">
         {/* Dot */}
         <motion.span
           key={`dot-${status}`}
@@ -26,7 +26,7 @@ function ChatStatusIndicator({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
+          transition={{ duration: 0.12 }}
         >
           <DebugStackframeDot className="w-4 h-4" color={statusColor} />
         </motion.span>
@@ -37,7 +37,7 @@ function ChatStatusIndicator({
           initial={{ opacity: 0, y: -2 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 2 }}
-          transition={{ duration: 0.3 }}
+          transition={{ duration: 0.12 }}
           className="pr-1.5 font-normal text-[11px] leading-4 normal-case break-words whitespace-normal"
         >
           {status}

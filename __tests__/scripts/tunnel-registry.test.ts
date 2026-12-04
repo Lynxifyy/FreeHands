@@ -56,6 +56,31 @@ describe("createTunnelRegistry", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects non-integer or out-of-range ports before dialing", async () => {
+    const { fn } = fakeStartTunnel();
+    const registry = createTunnelRegistry({
+      startTunnel: fn,
+      ensureAwake: noopEnsureAwake,
+    });
+
+    await expect(
+      registry.attach({
+        sessionId: "sess_bad",
+        remotePort: 70000,
+        getAccessToken: () => "token",
+      }),
+    ).rejects.toThrow("remotePort");
+    await expect(
+      registry.attach({
+        sessionId: "sess_bad",
+        remotePort: 8000,
+        localPort: -1,
+        getAccessToken: () => "token",
+      }),
+    ).rejects.toThrow("localPort");
+    expect(fn).not.toHaveBeenCalled();
+  });
+
   it("reuses an existing tunnel instead of opening a duplicate", async () => {
     const { fn } = fakeStartTunnel();
     const registry = createTunnelRegistry({

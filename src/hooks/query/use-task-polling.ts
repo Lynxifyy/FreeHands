@@ -84,8 +84,10 @@ export const useTaskPolling = () => {
         return false;
       }
 
-      // Poll every 3 seconds while task is in progress
-      return 3000;
+      // Poll fast right after creation (the first few transitions land within
+      // a couple of seconds), then back off so a slow sandbox boot doesn't
+      // keep hammering the API.
+      return query.state.dataUpdateCount < 5 ? 1000 : 3000;
     },
     retry: false,
   });

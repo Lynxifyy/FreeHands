@@ -1,5 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PluginSpec } from "#/api/conversation-service/agent-server-conversation-service.types";
+import {
+  AppConversation,
+  AppConversationPage,
+  PluginSpec,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import { SuggestedTask } from "#/utils/types";
 import { Provider } from "#/types/settings";
 import { useTracking } from "#/hooks/use-tracking";
@@ -8,10 +12,9 @@ import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useMetaProfiles } from "#/hooks/query/use-meta-profiles";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import PluginsManagementService, {
-  type InstalledPluginInfo,
-} from "#/api/plugins-management-service";
+import { type InstalledPluginInfo } from "#/api/plugins-management-service";
 import { PLUGINS_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { useStartTasksStore } from "#/stores/start-tasks-store";
 import { launchConversation } from "#/hooks/mutation/resolve-conversation-launch";
 import { pluginReferenceKey } from "#/utils/plugin-display";
 import {
@@ -159,17 +162,15 @@ export const useCreateConversation = ({
       const explicitPlugins = plugins?.map(toPluginCoordinates) ?? [];
       let attachedPlugins: PluginSpec[] = explicitPlugins;
       if (localConversationId) {
-        let installed: InstalledPluginInfo[] = [];
-        try {
-          installed = await queryClient.ensureQueryData({
-            // Same key `usePlugins` writes. Unscoped, this served the previous
-            // backend's list and attached plugins the target server lacks.
-            queryKey: [...PLUGINS_QUERY_KEYS.installed, backend.id, orgId],
-            queryFn: () => PluginsManagementService.listInstalledPlugins(),
-          });
-        } catch {
-          // Best-effort: never let plugin lookup block conversation creation.
-        }
+        // Read the already-warmed plugin list only. Fetching it here put a
+        // whole extra round-trip on the blocking create path for metadata
+        // that is purely informational.
+        const installed =
+          queryClient.getQueryData<InstalledPluginInfo[]>([
+            ...PLUGINS_QUERY_KEYS.installed,
+            backend.id,
+            orgId,
+          ]) ?? [];
         const seen = new Set(explicitPlugins.map(pluginReferenceKey));
         const enabledInstalled = installed
           .filter((plugin) => plugin.enabled)
@@ -200,6 +201,10 @@ export const useCreateConversation = ({
         ? conversation.app_conversation_id
         : `task-${conversation.id}`;
 
+      if (!conversation.app_conversation_id) {
+        useStartTasksStore.getState().addTask(conversation.id);
+      }
+
       return {
         conversation_id: conversationId,
         session_api_key: null,
@@ -220,6 +225,56 @@ export const useCreateConversation = ({
         hasParentConversation: !!variables.parentConversationId,
         entryPoint: variables.entryPoint,
       });
+
+      // Seed the conversation detail and list so the route and sidebar render
+      // immediately while the background refetch confirms the server state.
+      if (!data.conversation_id.startsWith("task-")) {
+        const now = new Date().toISOString();
+        const optimisticConversation: AppConversation = {
+          id: data.conversation_id,
+          created_by_user_id: null,
+          selected_repository: variables.repository?.name ?? null,
+          selected_branch: variables.repository?.branch ?? null,
+          git_provider: variables.repository?.gitProvider ?? null,
+          title: variables.query?.trim().slice(0, 80) || null,
+          trigger: null,
+          pr_number: [],
+          llm_model: null,
+          metrics: null,
+          created_at: now,
+          updated_at: now,
+          execution_status: null,
+          conversation_url: data.url,
+          session_api_key: data.session_api_key,
+          sandbox_id: null,
+          sub_conversation_ids: [],
+        };
+        queryClient.setQueryData(
+          ["user", "conversation", data.conversation_id, backend.id, orgId],
+          (existing: AppConversation | null | undefined) =>
+            existing ?? optimisticConversation,
+        );
+        queryClient.setQueriesData<{
+          pages: AppConversationPage[];
+          pageParams: unknown[];
+        }>({ queryKey: ["user", "conversations", "paginated"] }, (existing) => {
+          if (!existing?.pages?.length) return existing;
+          const alreadyListed = existing.pages.some((page) =>
+            page.items.some((item) => item.id === data.conversation_id),
+          );
+          if (alreadyListed) return existing;
+          return {
+            ...existing,
+            pages: [
+              {
+                ...existing.pages[0],
+                items: [optimisticConversation, ...existing.pages[0].items],
+              },
+              ...existing.pages.slice(1),
+            ],
+          };
+        });
+      }
 
       // Invalidate (rather than remove) so the existing paginated list stays
       // rendered while a background refetch picks up the new conversation.

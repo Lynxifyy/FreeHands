@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from "#/utils/decode-html-entities";
 import { createContext, ReactNode, useContext } from "react";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { openWorkspaceFile } from "#/services/canvas-ui";
@@ -9,17 +10,6 @@ import EventLogger from "#/utils/event-logger";
  * invalid markup — that context sets this to false.
  */
 export const PathInteractiveContext = createContext(true);
-
-/**
- * Decodes HTML entities in a string
- * @param text The text to decode
- * @returns The decoded text
- */
-const decodeHtmlEntities = (text: string): string => {
-  const textarea = document.createElement("textarea");
-  textarea.innerHTML = text;
-  return textarea.value;
-};
 
 /**
  * Checks if a path is likely a directory

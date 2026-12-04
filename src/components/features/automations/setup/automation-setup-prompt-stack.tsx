@@ -358,6 +358,7 @@ export function AutomationSetupPromptStack({
   repositorySuffix,
   isStreaming,
   errorText,
+  repositoryReadOnly = false,
   titleAction,
   showTitle = true,
   model,
@@ -373,6 +374,8 @@ export function AutomationSetupPromptStack({
   repositorySuffix?: string;
   isStreaming: boolean;
   errorText?: string;
+  /** Repositories are create-time configuration on existing automations. */
+  repositoryReadOnly?: boolean;
   /** Sits on the Prompt title row, outside the field label. */
   titleAction?: ReactNode;
   /** The setup form owns the title when the kind toggle stays outside the crossfade. */
@@ -520,22 +523,24 @@ export function AutomationSetupPromptStack({
                     {repositorySuffix}
                   </span>
                 ) : null}
-                <button
-                  ref={repositoryAddRef}
-                  type="button"
-                  data-testid="automation-setup-repository-add"
-                  aria-label={addLabel}
-                  aria-haspopup="menu"
-                  aria-expanded={isRepositoryMenuOpen}
-                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--oh-muted)] hover:bg-white/10 hover:text-white"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setRepositorySearch("");
-                    setIsRepositoryMenuOpen((open) => !open);
-                  }}
-                >
-                  <Plus className="size-4" aria-hidden />
-                </button>
+                {repositoryReadOnly ? null : (
+                  <button
+                    ref={repositoryAddRef}
+                    type="button"
+                    data-testid="automation-setup-repository-add"
+                    aria-label={addLabel}
+                    aria-haspopup="menu"
+                    aria-expanded={isRepositoryMenuOpen}
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--oh-muted)] hover:bg-white/10 hover:text-white"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setRepositorySearch("");
+                      setIsRepositoryMenuOpen((open) => !open);
+                    }}
+                  >
+                    <Plus className="size-4" aria-hidden />
+                  </button>
+                )}
                 {isLocalGithubTokenMissing ? (
                   <StyledTooltip
                     content={t(
@@ -676,20 +681,22 @@ export function AutomationSetupPromptStack({
                     )}
                   >
                     <span className="truncate">{item}</span>
-                    <button
-                      type="button"
-                      data-testid="automation-setup-repository-remove"
-                      aria-label={`${t(I18nKey.COMMON$REMOVE)} ${item}`}
-                      className="inline-flex size-4 items-center justify-center rounded-full text-tertiary-light hover:bg-white/10 hover:text-white"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() =>
-                        writeRepositories(
-                          repositories.filter((entry) => entry !== item),
-                        )
-                      }
-                    >
-                      <X className="size-3" aria-hidden />
-                    </button>
+                    {repositoryReadOnly ? null : (
+                      <button
+                        type="button"
+                        data-testid="automation-setup-repository-remove"
+                        aria-label={`${t(I18nKey.COMMON$REMOVE)} ${item}`}
+                        className="inline-flex size-4 items-center justify-center rounded-full text-tertiary-light hover:bg-white/10 hover:text-white"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() =>
+                          writeRepositories(
+                            repositories.filter((entry) => entry !== item),
+                          )
+                        }
+                      >
+                        <X className="size-3" aria-hidden />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>

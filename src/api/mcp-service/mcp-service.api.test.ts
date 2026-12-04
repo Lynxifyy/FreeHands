@@ -720,7 +720,9 @@ describe("McpService.testServer", () => {
   });
 
   it("uses default details when OAuth starts without a job", async () => {
-    vi.spyOn(window, "open").mockReturnValue(null);
+    vi.spyOn(window, "open").mockReturnValue(
+      popupWindow() as unknown as Window,
+    );
     startOAuth.mockResolvedValueOnce({
       ok: true,
       authorization_url: "https://auth.example/authorize",
@@ -793,7 +795,9 @@ describe("McpService.testServer", () => {
   });
 
   it("returns an immediately failed OAuth result with default details", async () => {
-    vi.spyOn(window, "open").mockReturnValue(null);
+    vi.spyOn(window, "open").mockReturnValue(
+      popupWindow() as unknown as Window,
+    );
     getOAuthStatus.mockResolvedValueOnce({
       ok: false,
       status: "failed",
@@ -905,35 +909,23 @@ describe("McpService.testServer", () => {
     expect(popup.close).toHaveBeenCalledOnce();
   });
 
-  it("completes authorization after popup blocking without trying to close a window", async () => {
-    vi.useFakeTimers();
+  it("aborts when the authorization popup is blocked", async () => {
     vi.spyOn(window, "open").mockReturnValue(null);
-    getOAuthStatus
-      .mockResolvedValueOnce({
-        ok: true,
-        status: "authorizing",
-        job_id: "job-1",
-        callback_ready: true,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: "succeeded",
-        job_id: "job-1",
-        tools: ["search"],
-      });
 
-    const authorization = McpService.authorizeOAuth(oauthServer());
-    await vi.runAllTimersAsync();
-
-    await expect(authorization).resolves.toEqual({
-      ok: true,
-      tools: ["search"],
+    await expect(McpService.authorizeOAuth(oauthServer())).resolves.toEqual({
+      ok: false,
+      error: "The OAuth popup was blocked; allow popups and try again",
+      error_kind: "popup_blocked",
     });
+    expect(startOAuth).not.toHaveBeenCalled();
+    expect(getOAuthStatus).not.toHaveBeenCalled();
   });
 
   it("waits between callback-readiness status checks", async () => {
     vi.useFakeTimers();
-    vi.spyOn(window, "open").mockReturnValue(null);
+    vi.spyOn(window, "open").mockReturnValue(
+      popupWindow() as unknown as Window,
+    );
     getOAuthStatus
       .mockResolvedValueOnce({
         ok: true,
@@ -969,7 +961,9 @@ describe("McpService.testServer", () => {
 
   it("times out when OAuth never becomes ready or completes", async () => {
     vi.useFakeTimers();
-    vi.spyOn(window, "open").mockReturnValue(null);
+    vi.spyOn(window, "open").mockReturnValue(
+      popupWindow() as unknown as Window,
+    );
     getOAuthStatus.mockResolvedValue({
       ok: true,
       status: "pending",

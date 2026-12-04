@@ -521,13 +521,15 @@ class AutomationService {
 
     try {
       if (active.backend.kind === "cloud") {
-        return await callCloudProxy<Automation>({
-          backend: active.backend,
-          method: "PATCH",
-          path: updatePath,
-          body: updateBody,
-          headers: await buildPinnedCloudHeaders(active),
-        });
+        return withPresetSources(
+          await callCloudProxy<Automation>({
+            backend: active.backend,
+            method: "PATCH",
+            path: updatePath,
+            body: updateBody,
+            headers: await buildPinnedCloudHeaders(active),
+          }),
+        );
       }
 
       const { data } = await localAutomationAxios.patch<Automation>(
@@ -535,7 +537,7 @@ class AutomationService {
         updateBody,
         await buildPinnedLocalConfig(active.backend),
       );
-      return data;
+      return withPresetSources(data);
     } catch (updateError) {
       try {
         if (active.backend.kind === "cloud") {
@@ -569,17 +571,19 @@ class AutomationService {
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("detail", id)}`;
 
     if (active.kind === "cloud") {
-      return callCloudProxy<Automation>({
-        backend: active,
-        method: "PATCH",
-        path,
-        body: body as Record<string, unknown>,
-        headers: await buildAutomationRequestHeaders(),
-      });
+      return withPresetSources(
+        await callCloudProxy<Automation>({
+          backend: active,
+          method: "PATCH",
+          path,
+          body: body as Record<string, unknown>,
+          headers: await buildAutomationRequestHeaders(),
+        }),
+      );
     }
 
     const { data } = await localAutomationAxios.patch<Automation>(path, body);
-    return data;
+    return withPresetSources(data);
   }
 
   static async deleteAutomation(id: string): Promise<void> {
@@ -701,8 +705,8 @@ class AutomationService {
   static async downloadTarball(id: string, name: string): Promise<void> {
     const bytes = await AutomationService.fetchTarballBytes(id);
     downloadBlob(
-      new Blob([bytes], { type: "application/x-tar" }),
-      `${name}.tar`,
+      new Blob([bytes], { type: "application/gzip" }),
+      `${name}.tar.gz`,
     );
   }
 

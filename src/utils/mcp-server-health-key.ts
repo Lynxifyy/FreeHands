@@ -1,4 +1,5 @@
 import type { MCPServerConfig } from "#/types/mcp-server";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
 
 const sortedKeys = (record?: Record<string, string> | null): string[] =>
   Object.keys(record ?? {}).sort();
@@ -16,8 +17,10 @@ const sortedKeys = (record?: Record<string, string> | null): string[] =>
  * health entry instead of misattributing it.
  */
 export function getMcpServerHealthKey(server: MCPServerConfig): string {
+  const backendId = getActiveBackend().backend.id;
   if (server.type === "stdio") {
     return JSON.stringify({
+      backendId,
       type: server.type,
       name: server.name ?? "",
       command: server.command ?? "",
@@ -26,6 +29,7 @@ export function getMcpServerHealthKey(server: MCPServerConfig): string {
     });
   }
   return JSON.stringify({
+    backendId,
     type: server.type,
     name: server.name ?? "",
     url: server.url ?? "",

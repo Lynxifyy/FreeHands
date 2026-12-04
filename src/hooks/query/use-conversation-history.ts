@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import EventService from "#/api/event-service/event-service.api";
 import { useUserConversation } from "#/hooks/query/use-user-conversation";
 import type { OpenHandsEvent } from "#/types/agent-server/core";
+import { useEventStore } from "#/stores/use-event-store";
+import { useMainWebSocketStatus } from "#/hooks/use-unified-websocket-status";
 
 /**
  * Number of events to load on the initial REST history fetch and on each
@@ -36,6 +38,12 @@ export interface ConversationHistoryPage {
  */
 export const useConversationHistory = (conversationId?: string) => {
   const { data: conversation } = useUserConversation(conversationId ?? null);
+  const webSocketStatus = useMainWebSocketStatus();
+  const loadedConversationId = useEventStore(
+    (state) => state.loadedConversationId,
+  );
+  const historyIsLive =
+    webSocketStatus === "OPEN" && loadedConversationId === conversationId;
 
   return useQuery<ConversationHistoryPage>({
     queryKey: [
@@ -52,33 +60,31 @@ export const useConversationHistory = (conversationId?: string) => {
         return { events: [], hasMore: false, nextPageId: null, afterSeq: null };
       }
 
-      // Read the count first: an unfiltered count is the log length, so every
-      // event appended after it has `seq >= count` and is replayed (and
-      // deduped against this page) rather than lost.
+      // An unfiltered count is the log length, so every event appended after
+      // it has `seq >= count` and is replayed (and deduped against this page)
+      // rather than lost. Fetch it in parallel with the page: both are
+      // independent reads and serialising them doubled first-paint latency.
       const conversationUrl = conversation?.conversation_url ?? null;
-      let count: number | null = null;
-      if (conversationUrl) {
-        try {
-          count = await EventService.getEventCount(
+      const countPromise: Promise<number | null> = conversationUrl
+        ? EventService.getEventCount(
             conversationId,
             conversationUrl,
             conversation?.session_api_key ?? null,
-          );
-        } catch {
-          // Not fatal: without a cursor the socket replays the whole log.
-          count = null;
-        }
-      }
+          ).catch(() => null)
+        : Promise.resolve(null);
 
-      const page = await EventService.searchEvents(
-        conversationId,
-        conversation?.conversation_url ?? null,
-        conversation?.session_api_key ?? null,
-        {
-          limit: INITIAL_HISTORY_PAGE_SIZE,
-          sortOrder: "TIMESTAMP_DESC",
-        },
-      );
+      const [count, page] = await Promise.all([
+        countPromise,
+        EventService.searchEvents(
+          conversationId,
+          conversation?.conversation_url ?? null,
+          conversation?.session_api_key ?? null,
+          {
+            limit: INITIAL_HISTORY_PAGE_SIZE,
+            sortOrder: "TIMESTAMP_DESC",
+          },
+        ),
+      ]);
 
       if (!Array.isArray(page.items)) {
         throw new Error(
@@ -114,9 +120,12 @@ export const useConversationHistory = (conversationId?: string) => {
     // the initial WebSocket gate (see conversation-websocket-context.tsx)
     // closed for minutes — on failure the socket replays the whole log
     // (`after_seq=-1`) instead.
-    staleTime: 0,
+    // Once the socket for this conversation is live it delivers every new
+    // event, so a fresh cached page stays correct for 30 s. Otherwise refetch
+    // on every mount to backfill anything produced while we were away.
+    staleTime: historyIsLive ? 30_000 : 0,
     gcTime: 30 * 60 * 1000, // 30 minutes — keep cached data to render instantly on return
-    refetchOnMount: "always",
+    refetchOnMount: historyIsLive ? true : "always",
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: 1,

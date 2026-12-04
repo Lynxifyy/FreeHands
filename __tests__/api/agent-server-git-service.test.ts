@@ -388,6 +388,31 @@ describe("AgentServerGitService", () => {
       });
     });
 
+    test("fetches a per-commit diff through the cloud app-conversations endpoint", async () => {
+      // Arrange
+      vi.mocked(callCloudProxy).mockResolvedValue({
+        original: "before",
+        modified: "after",
+      });
+
+      // Act
+      const diff = await AgentServerGitService.getGitChangeDiff(
+        "conv-1",
+        runtimeConversationUrl,
+        "session-key",
+        "workspace/project/src/file.ts",
+        "abc123",
+      );
+
+      // Assert
+      expect(callCloudProxy).toHaveBeenCalledWith({
+        backend: cloudBackend,
+        method: "GET",
+        path: "/api/v1/app-conversations/conv-1/git/diff?path=%2Fworkspace%2Fproject%2Fsrc%2Ffile.ts&commit=abc123",
+      });
+      expect(diff).toEqual({ original: "before", modified: "after" });
+    });
+
     describe("getGitCommits", () => {
       test("reaches the runtime directly via the SDK HttpClient", async () => {
         // Arrange
@@ -439,6 +464,63 @@ describe("AgentServerGitService", () => {
         expect(callCloudProxy).not.toHaveBeenCalled();
         expect(RemoteWorkspace).not.toHaveBeenCalled();
       });
+    });
+
+    test("fetches commits through the cloud app-conversations endpoint when a conversation id is known", async () => {
+      // Arrange
+      vi.mocked(callCloudProxy).mockResolvedValue({
+        commits: [
+          {
+            sha: "abc123",
+            short_sha: "abc123",
+            subject: "Fix cloud commits",
+            author: "Dev",
+            timestamp: "2026-01-01T00:00:00Z",
+          },
+        ],
+        has_more: false,
+      });
+
+      // Act
+      const page = await AgentServerGitService.getGitCommits(
+        null,
+        null,
+        "workspace/project",
+        50,
+        "conv-1",
+      );
+
+      // Assert
+      expect(callCloudProxy).toHaveBeenCalledWith({
+        backend: cloudBackend,
+        method: "GET",
+        path: "/api/v1/app-conversations/conv-1/git/commits?path=%2Fworkspace%2Fproject&limit=50",
+      });
+      expect(page?.commits[0]?.subject).toBe("Fix cloud commits");
+    });
+
+    test("fetches commit changes through the cloud app-conversations endpoint", async () => {
+      // Arrange
+      vi.mocked(callCloudProxy).mockResolvedValue([
+        { status: "UPDATED", path: "src/file.ts" },
+      ]);
+
+      // Act
+      const changes = await AgentServerGitService.getCommitChanges(
+        null,
+        null,
+        "workspace/project",
+        "abc123",
+        "conv-1",
+      );
+
+      // Assert
+      expect(callCloudProxy).toHaveBeenCalledWith({
+        backend: cloudBackend,
+        method: "GET",
+        path: "/api/v1/app-conversations/conv-1/git/commits/abc123/changes?path=%2Fworkspace%2Fproject",
+      });
+      expect(changes).toEqual([{ status: "M", path: "src/file.ts" }]);
     });
 
     test("does not touch the cloud proxy for runtime git reads", async () => {

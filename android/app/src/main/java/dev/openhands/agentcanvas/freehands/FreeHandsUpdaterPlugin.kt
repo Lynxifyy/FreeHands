@@ -43,6 +43,8 @@ class FreeHandsUpdaterPlugin : Plugin() {
             "release-assets.githubusercontent.com",
             "github-releases.githubusercontent.com",
         )
+        const val MAX_REDIRECTS = 5
+        const val MAX_APK_BYTES = 100L * 1024 * 1024
     }
 
     @PluginMethod
@@ -69,11 +71,12 @@ class FreeHandsUpdaterPlugin : Plugin() {
             try {
                 val apk = download(url)
                 verifyApkSignature(apk)
+                verifyNewerVersion(apk)
                 launchInstaller(apk)
                 call.resolve()
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 File(context.cacheDir, AppUpdater.APK_FILE_NAME).delete()
-                call.reject("Download failed: ${error.message}", error)
+                call.reject("Download failed: ${error.message}")
             } finally {
                 downloading.set(false)
             }
@@ -118,6 +121,30 @@ class FreeHandsUpdaterPlugin : Plugin() {
         }
     }
 
+    /** Refuse a downgrade even when the APK is signed by this app's key. */
+    private fun verifyNewerVersion(apk: File) {
+        val archive = context.packageManager.getPackageArchiveInfo(
+            apk.absolutePath,
+            0,
+        ) ?: throw IllegalStateException("Downloaded file is not an APK")
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archive.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            installed.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            installed.versionCode.toLong()
+        }
+        if (archiveCode <= installedCode) {
+            throw IllegalStateException("Downloaded APK is not newer than the installed app")
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun packageFlags(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -142,21 +169,18 @@ class FreeHandsUpdaterPlugin : Plugin() {
 
     /** Download to the cache dir, emitting `downloadProgress` as bytes arrive. */
     private fun download(rawUrl: String): File {
-        val url = validateReleaseUrl(rawUrl).toString()
         val target = File(context.cacheDir, AppUpdater.APK_FILE_NAME)
         if (target.exists()) target.delete()
 
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-        }
-        connection.connect()
+        val connection = openFollowingAllowedRedirects(rawUrl)
         try {
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("HTTP ${connection.responseCode}")
             }
             val total = connection.contentLengthLong
+            if (total > MAX_APK_BYTES) {
+                throw IllegalStateException("APK is larger than the allowed limit")
+            }
             connection.inputStream.use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -167,6 +191,9 @@ class FreeHandsUpdaterPlugin : Plugin() {
                         if (read < 0) break
                         output.write(buffer, 0, read)
                         received += read
+                        if (received > MAX_APK_BYTES) {
+                            throw IllegalStateException("APK is larger than the allowed limit")
+                        }
                         // Throttle events so the WebView is not flooded.
                         if (received - lastEmit >= 256 * 1024 || received == total) {
                             lastEmit = received
@@ -182,6 +209,35 @@ class FreeHandsUpdaterPlugin : Plugin() {
             connection.disconnect()
         }
         return target
+    }
+
+    /**
+     * Follow only redirects whose target still passes [validateReleaseUrl].
+     * `HttpURLConnection`'s automatic redirects would silently allow a
+     * github.com link to hand the download to any host.
+     */
+    private fun openFollowingAllowedRedirects(rawUrl: String): HttpURLConnection {
+        var current = validateReleaseUrl(rawUrl)
+        repeat(MAX_REDIRECTS + 1) { hop ->
+            val connection = (current.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = false
+            }
+            connection.connect()
+            val code = connection.responseCode
+            if (code !in 300..399) return connection
+            val location = connection.getHeaderField("Location")
+            connection.disconnect()
+            if (hop == MAX_REDIRECTS) {
+                throw IllegalStateException("Too many redirects")
+            }
+            if (location.isNullOrBlank()) {
+                throw IllegalStateException("Redirect without a location")
+            }
+            current = validateReleaseUrl(URL(current, location).toString())
+        }
+        throw IllegalStateException("Too many redirects")
     }
 
     /**

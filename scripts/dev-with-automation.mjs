@@ -44,9 +44,9 @@
  *   enabling the KV store out of the box for local development.
  */
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, existsSync, readFileSync } from "node:fs";
-import { join, resolve, dirname, isAbsolute } from "node:path";
+import { join, resolve, dirname, isAbsolute, delimiter } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
@@ -554,12 +554,16 @@ async function buildConfig(args, env = process.env) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 function commandExists(cmd) {
-  const result =
+  const path = process.env.PATH ?? "";
+  const extensions =
     process.platform === "win32"
-      ? spawnSync("where.exe", [cmd], { stdio: "pipe" })
-      : spawnSync("sh", ["-c", `command -v ${cmd}`], { stdio: "pipe" });
-
-  return result.status === 0;
+      ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";")
+      : [""];
+  return path
+    .split(delimiter)
+    .some((dir) =>
+      extensions.some((ext) => existsSync(join(dir, `${cmd}${ext}`))),
+    );
 }
 
 function checkPrerequisites({
@@ -760,6 +764,9 @@ const AUTOMATION_ROUTE_PREFIX = "/api/automation";
 const AGENT_SERVER_ROUTE_PREFIXES = [
   "/api",
   "/sockets",
+  // Agent Server serves conversation workspaces and file previews under
+  // /workspace; route it through the same origin so relative URLs resolve.
+  "/workspace",
   "/server_info",
   "/health",
   "/ready",
@@ -1081,7 +1088,7 @@ function startAutomationBackend(config) {
         // CORS: allow localhost origins for dev, unless explicitly overridden.
         AUTOMATION_CORS_ORIGINS:
           process.env.AUTOMATION_CORS_ORIGINS ||
-          `http://localhost:${config.ingressPort},http://127.0.0.1:${config.ingressPort},http://localhost:3001,http://127.0.0.1:3001`,
+          `http://localhost:${config.ingressPort},http://127.0.0.1:${config.ingressPort},http://localhost:${config.vitePort},http://127.0.0.1:${config.vitePort}`,
         FILE_STORE: "local",
         LOCAL_STORAGE_PATH: join(config.stateDir, "storage"),
         OPENHANDS_SUPPRESS_BANNER: "1",

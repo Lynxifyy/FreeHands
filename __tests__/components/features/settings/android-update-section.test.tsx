@@ -4,17 +4,15 @@ import { AndroidUpdateSection } from "#/components/features/settings/android-upd
 
 const mocks = vi.hoisted(() => ({
   platform: "android",
-  release: null as
-    | {
-        version: string;
-        apkUrl: string | null;
-        body: string;
-        tagName: string;
-        name: string;
-        htmlUrl: string;
-        publishedAt: string;
-      }
-    | null,
+  release: null as {
+    version: string;
+    apkUrl: string | null;
+    body: string;
+    tagName: string;
+    name: string;
+    htmlUrl: string;
+    publishedAt: string;
+  } | null,
   isError: false,
 }));
 

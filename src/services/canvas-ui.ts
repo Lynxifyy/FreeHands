@@ -9,6 +9,7 @@ import type { CanvasUIAction } from "#/types/agent-server/core";
 import { previewFormatForPath } from "#/services/ui-preview/format-detect";
 import { setConversationState } from "#/utils/conversation-local-storage";
 import { toFilesTabPath } from "#/utils/path-utils";
+import { OPEN_VSCODE_EVENT } from "#/utils/vscode-origin";
 
 const VALID_TABS: ReadonlySet<ConversationTab> = new Set<ConversationTab>([
   "files",
@@ -123,10 +124,12 @@ export function handleCanvasUIAction(
     }
     case "open_tab":
       if (action.tab === "vscode") {
-        // The in-app VS Code tab was removed — on cloud backends VS Code
-        // now opens in a new browser window via the link in the drawer tab
-        // row. Route agent requests to Files so the drawer still opens.
+        // The in-app VS Code tab was removed. Ask the drawer's VS Code
+        // control to open the editor; keep Files selected as a fallback.
         navigateToTab("files", conversationId);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event(OPEN_VSCODE_EVENT));
+        }
       } else if (action.tab && isValidTab(action.tab)) {
         navigateToTab(action.tab, conversationId);
       } else if (action.tab) {

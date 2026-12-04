@@ -171,6 +171,23 @@ function UiPreviewPanel() {
             href={staticUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(event) => {
+              // Browsers block top-level navigation to `data:` URLs. Turn the
+              // payload into a Blob URL for the new tab and revoke it later.
+              if (!staticUrl.startsWith("data:")) return;
+              event.preventDefault();
+              const [header, payload = ""] = staticUrl.split(",", 2);
+              const isBase64 = header.includes(";base64");
+              const mime = header.slice(5).split(";")[0] || "text/html";
+              const bytes = isBase64
+                ? Uint8Array.from(atob(payload), (char) => char.charCodeAt(0))
+                : new TextEncoder().encode(decodeURIComponent(payload));
+              const blobUrl = URL.createObjectURL(
+                new Blob([bytes], { type: mime }),
+              );
+              window.open(blobUrl, "_blank", "noopener,noreferrer");
+              window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+            }}
             aria-label={t(I18nKey.UI_PREVIEW$OPEN_NEW_TAB)}
             title={t(I18nKey.UI_PREVIEW$OPEN_NEW_TAB)}
             className="shrink-0 rounded p-1 text-muted hover:text-contrast"
@@ -199,9 +216,17 @@ function UiPreviewPanel() {
           <>
             {useStaticFrame && staticUrl ? (
               <iframe
+                key={effectiveToken}
                 data-testid="ui-preview-frame"
                 title={target.path}
-                sandbox={allowScripts ? "allow-scripts" : ""}
+                // A workspace HTTP(S) document needs its own origin for
+                // cookies, ES modules and relative fetch(); srcdoc previews
+                // stay fully isolated.
+                sandbox={
+                  allowScripts
+                    ? "allow-scripts allow-same-origin"
+                    : "allow-same-origin"
+                }
                 src={staticUrl}
                 className="h-full w-full border-0 bg-white"
               />
@@ -216,9 +241,18 @@ function UiPreviewPanel() {
               />
             ) : staticUrl ? (
               <iframe
+                key={effectiveToken}
                 data-testid="ui-preview-frame"
                 title={target.path}
-                sandbox={allowScripts ? "allow-scripts" : ""}
+                sandbox={
+                  isHttpUrl
+                    ? allowScripts
+                      ? "allow-scripts allow-same-origin"
+                      : "allow-same-origin"
+                    : allowScripts
+                      ? "allow-scripts"
+                      : ""
+                }
                 src={staticUrl}
                 className="h-full w-full border-0 bg-white"
               />

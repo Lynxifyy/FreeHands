@@ -32,7 +32,7 @@
     {
       "name": "freehands-coding-tools",
       "source": "./plugins/freehands-coding-tools",
-      "description": "46 real coding tools for Oli: git, tests/lint/build, dependency and secret audits, code intelligence, file edits, HTTP/port probes, and Mobilebox live phones.",
+      "description": "51 real coding tools for Oli: git, tests/lint/build, dependency and secret audits, code intelligence, file edits, HTTP/port probes, and Mobilebox live phones.",
       "category": "coding"
     }
   ]

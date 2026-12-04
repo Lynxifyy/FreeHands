@@ -23,6 +23,113 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function renderInlineMarkdown(value: string): string {
+  return escapeHtml(value)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
+    .replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" rel="noopener noreferrer">$1</a>',
+    );
+}
+
+/** Small, dependency-free Markdown renderer for the static preview document. */
+function renderMarkdownToHtml(content: string): string {
+  const lines = content.split(/\r?\n/);
+  const html: string[] = [];
+  let inCode = false;
+  let codeLines: string[] = [];
+  let listType: "ul" | "ol" | null = null;
+  let paragraph: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraph.length === 0) return;
+    html.push(`<p>${paragraph.map(renderInlineMarkdown).join(" ")}</p>`);
+    paragraph = [];
+  };
+  const closeList = () => {
+    if (!listType) return;
+    html.push(`</${listType}>`);
+    listType = null;
+  };
+
+  for (const line of lines) {
+    if (line.trim().startsWith("```")) {
+      if (inCode) {
+        html.push(
+          `<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`,
+        );
+        codeLines = [];
+        inCode = false;
+      } else {
+        flushParagraph();
+        closeList();
+        inCode = true;
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
+
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      flushParagraph();
+      closeList();
+      const level = heading[1].length;
+      html.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+      continue;
+    }
+
+    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+      flushParagraph();
+      closeList();
+      html.push("<hr />");
+      continue;
+    }
+
+    const unordered = /^\s*[-*+]\s+(.*)$/.exec(line);
+    const ordered = /^\s*\d+\.\s+(.*)$/.exec(line);
+    if (unordered || ordered) {
+      flushParagraph();
+      const nextType = unordered ? "ul" : "ol";
+      if (listType !== nextType) {
+        closeList();
+        listType = nextType;
+        html.push(`<${listType}>`);
+      }
+      html.push(`<li>${renderInlineMarkdown((unordered ?? ordered)![1])}</li>`);
+      continue;
+    }
+
+    if (/^\s*>\s?/.test(line)) {
+      flushParagraph();
+      closeList();
+      html.push(
+        `<blockquote>${renderInlineMarkdown(line.replace(/^\s*>\s?/, ""))}</blockquote>`,
+      );
+      continue;
+    }
+
+    if (line.trim() === "") {
+      flushParagraph();
+      closeList();
+      continue;
+    }
+
+    paragraph.push(line);
+  }
+
+  if (inCode) {
+    html.push(`<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+  }
+  flushParagraph();
+  closeList();
+  return html.join("\n");
+}
+
 function warningsBlock(warnings: string[]): string {
   if (warnings.length === 0) return "";
   const items = warnings
@@ -121,12 +228,7 @@ export function buildPreviewSrcDoc({
       return documentShell(warningsBlock(warnings) + html, baseHref);
     }
     case "markdown":
-      return documentShell(
-        `<pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(
-          content,
-        )}</pre>`,
-        baseHref,
-      );
+      return documentShell(renderMarkdownToHtml(content), baseHref);
     default:
       return documentShell(
         `<div class="oh-preview-warnings">Unsupported preview format</div>`,

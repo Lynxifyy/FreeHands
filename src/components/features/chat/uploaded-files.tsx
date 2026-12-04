@@ -1,6 +1,7 @@
 import { UploadedFile } from "./uploaded-file";
 import { UploadedImage } from "./uploaded-image";
 import { useConversationStore } from "#/stores/conversation-store";
+import { getAttachmentId } from "#/utils/attachment-id";
 
 export function UploadedFiles() {
   const {
@@ -21,6 +22,10 @@ export function UploadedFiles() {
   const handleRemoveImage = (index: number) => {
     removeImage(index);
   };
+
+  const isMarkedUploadAsFile = (image: File) =>
+    imagesMarkedUploadAsFile.includes(getAttachmentId(image)) ||
+    imagesMarkedUploadAsFile.includes(image.name);
 
   // Don't render anything if there are no files, images, or loading items
   if (
@@ -67,8 +72,8 @@ export function UploadedFiles() {
             onRemove={() => handleRemoveImage(index)}
             isLoading={loadingImages.includes(image.name)}
             showUploadAsFileToggle
-            uploadAsFileActive={imagesMarkedUploadAsFile.includes(image.name)}
-            onToggleUploadAsFile={() => toggleImageUploadAsFile(image.name)}
+            uploadAsFileActive={isMarkedUploadAsFile(image)}
+            onToggleUploadAsFile={() => toggleImageUploadAsFile(image)}
           />
         ))}
 

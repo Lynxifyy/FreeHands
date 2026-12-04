@@ -43,7 +43,7 @@ export function useChatAttachmentUpload() {
       const validImages = selectedFiles.filter((f) => isFileImage(f));
 
       if (validImages.length > 0) {
-        markImagesAsPasted(validImages.map((image) => image.name));
+        markImagesAsPasted(validImages);
       }
 
       validFiles.forEach((file) => addFileLoading(file.name));

@@ -58,7 +58,10 @@ const PAGE_1_NAMES: string[] = Array.from(
 const PAGE_2_NAMES: string[] = [
   "openrouter",
   "xai",
-  ...Array.from({ length: 47 }, (_, i) => `zprovider_${String(i).padStart(3, "0")}`),
+  ...Array.from(
+    { length: 47 },
+    (_, i) => `zprovider_${String(i).padStart(3, "0")}`,
+  ),
 ];
 
 const ALL_PROVIDER_COUNT = PAGE_1_NAMES.length + PAGE_2_NAMES.length;
@@ -144,48 +147,45 @@ test.describe("cloud LLM provider-picker pagination", () => {
       });
     });
 
-    await page.route(
-      "**/api/v1/config/providers/search**",
-      async (route) => {
-        const url = new URL(route.request().url());
-        const pageId = url.searchParams.get("page_id");
-        requestedPageIds.push(pageId ?? "<none>");
+    await page.route("**/api/v1/config/providers/search**", async (route) => {
+      const url = new URL(route.request().url());
+      const pageId = url.searchParams.get("page_id");
+      requestedPageIds.push(pageId ?? "<none>");
 
-        if (!pageId) {
-          await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              items: PAGE_1_NAMES.map((name) => ({
-                name,
-                verified: false,
-              })),
-              next_page_id: "page-2",
-            }),
-          });
-          return;
-        }
-        if (pageId === "page-2") {
-          await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              items: PAGE_2_NAMES.map((name) => ({
-                name,
-                verified: false,
-              })),
-              next_page_id: null,
-            }),
-          });
-          return;
-        }
+      if (!pageId) {
         await route.fulfill({
-          status: 500,
+          status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ error: `unexpected page_id ${pageId}` }),
+          body: JSON.stringify({
+            items: PAGE_1_NAMES.map((name) => ({
+              name,
+              verified: false,
+            })),
+            next_page_id: "page-2",
+          }),
         });
-      },
-    );
+        return;
+      }
+      if (pageId === "page-2") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            items: PAGE_2_NAMES.map((name) => ({
+              name,
+              verified: false,
+            })),
+            next_page_id: null,
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: `unexpected page_id ${pageId}` }),
+      });
+    });
 
     // Cloud settings — minimal shape; the Basic tab only needs the model
     // pre-fill (handled in `initialValueOverrides` for the create form) and
@@ -214,40 +214,37 @@ test.describe("cloud LLM provider-picker pagination", () => {
     // Basic toggle would never render. The spec therefore provides one
     // critical-prominence field so Basic is visible and clickable. Shape
     // matches `Settings["agent_settings_schema"]` (see mocks/settings-handlers.ts).
-    await page.route(
-      "**/api/v1/settings/agent-schema",
-      async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            model_name: "AgentSettings",
-            sections: [
-              {
-                key: "llm",
-                label: "LLM",
-                fields: [
-                  {
-                    key: "llm.model",
-                    label: "Model",
-                    description: "Model selection.",
-                    section: "llm",
-                    section_label: "LLM",
-                    value_type: "string",
-                    default: "openhands/claude-opus-4-5-20251101",
-                    choices: [],
-                    depends_on: [],
-                    prominence: "critical",
-                    secret: false,
-                    required: true,
-                  },
-                ],
-              },
-            ],
-          }),
-        });
-      },
-    );
+    await page.route("**/api/v1/settings/agent-schema", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          model_name: "AgentSettings",
+          sections: [
+            {
+              key: "llm",
+              label: "LLM",
+              fields: [
+                {
+                  key: "llm.model",
+                  label: "Model",
+                  description: "Model selection.",
+                  section: "llm",
+                  section_label: "LLM",
+                  value_type: "string",
+                  default: "openhands/claude-opus-4-5-20251101",
+                  choices: [],
+                  depends_on: [],
+                  prominence: "critical",
+                  secret: false,
+                  required: true,
+                },
+              ],
+            },
+          ],
+        }),
+      });
+    });
 
     // Org-scoped role check — the spec needs the "Add LLM Profile" button
     // visible, which requires canManage=true (owner or admin).
@@ -261,16 +258,13 @@ test.describe("cloud LLM provider-picker pagination", () => {
 
     // Org-scoped profile list (the cloud path of ProfilesService when an
     // orgId is bound). An empty list keeps the manager UI simple.
-    await page.route(
-      "**/api/organizations/*/profiles**",
-      async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({ profiles: [], active_profile: null }),
-        });
-      },
-    );
+    await page.route("**/api/organizations/*/profiles**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ profiles: [], active_profile: null }),
+      });
+    });
 
     // Diagnostic listener — kept here intentionally. When this spec fails
     // in the future, the printed bodies of the two endpoints we route make
@@ -283,18 +277,10 @@ test.describe("cloud LLM provider-picker pagination", () => {
       try {
         const body = await resp.text();
         if (url.includes("/api/v1/settings/agent-schema")) {
-          // eslint-disable-next-line no-console
-          console.log(
-            "[diag] schema response:",
-            body.slice(0, 120),
-          );
+          console.log("[diag] schema response:", body.slice(0, 120));
         }
         if (url.includes("/api/v1/config/providers/search")) {
-          // eslint-disable-next-line no-console
-          console.log(
-            "[diag] providers response:",
-            body.slice(0, 120),
-          );
+          console.log("[diag] providers response:", body.slice(0, 120));
         }
       } catch {
         // ignore

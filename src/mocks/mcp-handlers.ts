@@ -13,7 +13,7 @@ import { http, HttpResponse } from "msw";
  */
 const MOCK_MCP_TEST_SUCCESS: MCPTestResponse = {
   ok: true,
-  tools: [],
+  tools: ["mock_tool"],
 };
 
 export const MCP_HANDLERS = [

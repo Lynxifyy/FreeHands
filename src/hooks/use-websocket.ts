@@ -263,8 +263,14 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       }
     }
 
-    connectWebSocket();
-  }, [connectWebSocket]);
+    // Match the effect's guard: `new WebSocket("?after_seq=...")` throws a
+    // SyntaxError when the conversation has no runtime URL yet.
+    if (url && url.trim() !== "") {
+      connectWebSocket();
+    } else {
+      setIsReconnecting(false);
+    }
+  }, [connectWebSocket, url]);
 
   return {
     isConnected,

@@ -238,8 +238,10 @@ const readCloudMcpCatalog = (stored: unknown): Record<string, unknown> => {
 };
 
 const basicAuthHeader = (username: string, password: string): string => {
-  const token = btoa(`${username}:${password}`);
-  return `Basic ${token}`;
+  const bytes = new TextEncoder().encode(`${username}:${password}`);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `Basic ${btoa(binary)}`;
 };
 
 export const headersFromMcpAuth = (
@@ -573,6 +575,14 @@ const syncDerivedSettings = (settings: Partial<Settings>): Settings => {
   return merged;
 };
 
+function withSettingsClient<T>(
+  run: (client: SettingsClient) => Promise<T>,
+  options: AgentServerClientOptions = getAgentServerClientOptions(),
+): Promise<T> {
+  const client = new SettingsClient(options);
+  return run(client).finally(() => client.close?.());
+}
+
 class SettingsService {
   /**
    * Fetch settings from the agent server API with retry logic.
@@ -587,9 +597,10 @@ class SettingsService {
     clientOptions: AgentServerClientOptions = getAgentServerClientOptions(),
   ): Promise<SettingsApiResponse> {
     return withRetry(() =>
-      new SettingsClient(clientOptions).getSettings({
-        exposeSecrets,
-      }),
+      withSettingsClient(
+        (client) => client.getSettings({ exposeSecrets }),
+        clientOptions,
+      ),
     ) as Promise<SettingsApiResponse>;
   }
 
@@ -609,8 +620,10 @@ class SettingsService {
         const cloud = await withRetry(() => fetchCloudSettings());
         return syncDerivedSettings(cloud);
       } catch (error) {
-        console.warn("Failed to fetch cloud settings, using defaults:", error);
-        return syncDerivedSettings({});
+        // Do not cache defaults as if the server returned them: callers use
+        // this result to decide git identity, LLM routing and feature flags.
+        console.warn("Failed to fetch cloud settings:", error);
+        throw error;
       }
     }
 
@@ -634,9 +647,10 @@ class SettingsService {
       cacheSettings(backend.id, connectionRevision, "redacted", response);
       return syncDerivedSettings(transformApiResponse(response));
     } catch (error) {
-      // If API fails, return defaults
-      console.warn("Failed to fetch settings from API, using defaults:", error);
-      return syncDerivedSettings({});
+      // Surface the failure instead of caching an empty settings object as if
+      // the server had returned defaults.
+      console.warn("Failed to fetch settings from API:", error);
+      throw error;
     }
   }
 
@@ -690,18 +704,18 @@ class SettingsService {
     if (getActiveBackend().backend.kind === "cloud") {
       return (await fetchCloudSettingsSchema()) as SettingsSchema;
     }
-    return (await new SettingsClient(
-      getAgentServerClientOptions(),
-    ).getAgentSchema()) as SettingsSchema;
+    return (await withSettingsClient((client) =>
+      client.getAgentSchema(),
+    )) as SettingsSchema;
   }
 
   static async getConversationSettingsSchema(): Promise<SettingsSchema> {
     if (getActiveBackend().backend.kind === "cloud") {
       return (await fetchCloudConversationSettingsSchema()) as SettingsSchema;
     }
-    return (await new SettingsClient(
-      getAgentServerClientOptions(),
-    ).getConversationSchema()) as SettingsSchema;
+    return (await withSettingsClient((client) =>
+      client.getConversationSchema(),
+    )) as SettingsSchema;
   }
 
   /**
@@ -723,9 +737,11 @@ class SettingsService {
       );
     } else {
       await withRetry(() =>
-        new SettingsClient(getAgentServerClientOptions()).updateSettings({
-          agent_settings_diff: { mcp_config: patch },
-        }),
+        withSettingsClient((client) =>
+          client.updateSettings({
+            agent_settings_diff: { mcp_config: patch },
+          }),
+        ),
       );
     }
     clearCache();
@@ -740,10 +756,7 @@ class SettingsService {
       return SettingsService.patchMcpConfig({ [settingsKey]: patch });
     }
     await withRetry(() =>
-      new SettingsClient(getAgentServerClientOptions()).patchMcpServer(
-        settingsKey,
-        patch,
-      ),
+      withSettingsClient((client) => client.patchMcpServer(settingsKey, patch)),
     );
     clearCache();
     return true;
@@ -757,9 +770,8 @@ class SettingsService {
       return SettingsService.patchMcpConfig({ [settingsKey]: server });
     }
     await withRetry(() =>
-      new SettingsClient(getAgentServerClientOptions()).createMcpServer(
-        settingsKey,
-        server,
+      withSettingsClient((client) =>
+        client.createMcpServer(settingsKey, server),
       ),
     );
     clearCache();
@@ -771,9 +783,7 @@ class SettingsService {
       return SettingsService.patchMcpConfig({ [settingsKey]: null });
     }
     await withRetry(() =>
-      new SettingsClient(getAgentServerClientOptions()).deleteMcpServer(
-        settingsKey,
-      ),
+      withSettingsClient((client) => client.deleteMcpServer(settingsKey)),
     );
     clearCache();
     return true;
@@ -870,9 +880,7 @@ class SettingsService {
         return true;
       }
       await withRetry(() =>
-        new SettingsClient(getAgentServerClientOptions()).updateSettings(
-          payload,
-        ),
+        withSettingsClient((client) => client.updateSettings(payload)),
       );
     }
 

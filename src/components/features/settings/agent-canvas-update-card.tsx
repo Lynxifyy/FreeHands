@@ -25,6 +25,7 @@ import {
 import { ModalCloseButton } from "#/components/shared/modals/modal-close-button";
 import { useLatestAgentCanvasVersion } from "#/hooks/query/use-latest-agent-canvas-version";
 import { AndroidUpdateSection } from "./android-update-section";
+import { AndroidOnDeviceSection } from "./android-on-device-section";
 import DockerIcon from "#/icons/docker.svg?react";
 import NpmIcon from "#/icons/npm.svg?react";
 import { I18nKey } from "#/i18n/declaration";
@@ -350,6 +351,7 @@ export function AgentCanvasUpdateCard({
         </button>
 
         <AndroidUpdateSection />
+        <AndroidOnDeviceSection />
       </section>
 
       {isModalOpen && (

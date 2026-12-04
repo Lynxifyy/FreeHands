@@ -1,22 +1,45 @@
 # Automatic HTTPS for the FreeHands cloud stack.
-# FREEFHANDS_DOMAIN serves the app, FREEFHANDS_SITE_DOMAIN the marketing site.
+# FREEHANDS_DOMAIN serves the app, FREEHANDS_SITE_DOMAIN the marketing site.
 
-{$FREEFHANDS_DOMAIN} {
-        encode zstd gzip
-        header {
-                Strict-Transport-Security "max-age=31536000; includeSubDomains"
-                X-Content-Type-Options "nosniff"
-                Referrer-Policy "strict-origin-when-cross-origin"
-        }
-        reverse_proxy canvas:8000
+{
+# Long-lived idle connections keep WebSockets and SSE streams alive.
+servers {
+timeouts {
+idle 2h
+}
+}
 }
 
-{$FREEFHANDS_SITE_DOMAIN} {
-        encode zstd gzip
-        header {
-                Strict-Transport-Security "max-age=31536000; includeSubDomains"
-                X-Content-Type-Options "nosniff"
-                Referrer-Policy "strict-origin-when-cross-origin"
-        }
-        reverse_proxy site:80
+{$FREEHANDS_DOMAIN} {
+encode zstd gzip
+header {
+Strict-Transport-Security "max-age=31536000; includeSubDomains"
+X-Content-Type-Options "nosniff"
+Referrer-Policy "strict-origin-when-cross-origin"
+}
+
+# The canvas is mounted under AGENT_CANVAS_BASE_PATH (default /canvas).
+# Send the bare host root there so bookmarks and health checks land on the app.
+@root path /
+redir @root {$AGENT_CANVAS_BASE_PATH:/canvas} 302
+
+reverse_proxy canvas:8000 {
+# WebSocket upgrades and SSE must not be buffered or timed out.
+flush_interval -1
+transport http {
+read_timeout 0
+write_timeout 0
+dial_timeout 30s
+}
+}
+}
+
+{$FREEHANDS_SITE_DOMAIN} {
+encode zstd gzip
+header {
+Strict-Transport-Security "max-age=31536000; includeSubDomains"
+X-Content-Type-Options "nosniff"
+Referrer-Policy "strict-origin-when-cross-origin"
+}
+reverse_proxy site:80
 }

@@ -23,7 +23,7 @@ class WebSocketFeedTransportTest {
         private val input: InputStream = socket.getInputStream()
         private val output: OutputStream = socket.getOutputStream()
 
-        fun sendUpgrade(key: String?, path: String = "/feed") {
+        fun sendUpgrade(key: String?, path: String = "/feed", extraHeaders: String = "") {
             val keyHeader = if (key == null) "" else "Sec-WebSocket-Key: $key\r\n"
             output.write(
                 (
@@ -33,6 +33,7 @@ class WebSocketFeedTransportTest {
                         "Connection: Upgrade\r\n" +
                         keyHeader +
                         "Sec-WebSocket-Version: 13\r\n" +
+                        extraHeaders +
                         "\r\n"
                     ).toByteArray(Charsets.ISO_8859_1),
             )
@@ -159,6 +160,49 @@ class WebSocketFeedTransportTest {
         try {
             client.sendUpgrade(null)
             // The server drops the socket without answering, so the read hits EOF.
+            assertTrue(client.readResponseHead().isEmpty())
+            assertEquals(0, server.connectedClients)
+        } finally {
+            client.socket.close()
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `requires the session token when one is configured`() {
+        val server = WebSocketFeedTransport(
+            port = 0,
+            bindAddress = "127.0.0.1",
+            authToken = "session-secret",
+        )
+        server.start(onClientConnected = {}, onClientDisconnected = {})
+        val key = "dGhlIHNhbXBsZSBub25jZQ=="
+        try {
+            val rejected = FeedClient(Socket(InetAddress.getByName("127.0.0.1"), server.boundPort))
+            rejected.sendUpgrade(key, "/feed?token=wrong")
+            assertTrue(rejected.readResponseHead().isEmpty())
+            rejected.socket.close()
+
+            val accepted = FeedClient(Socket(InetAddress.getByName("127.0.0.1"), server.boundPort))
+            accepted.sendUpgrade(key, "/feed?token=session-secret")
+            assertEquals("HTTP/1.1 101 Switching Protocols", accepted.readResponseHead().first())
+            accepted.socket.close()
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `rejects browser origins that are not allow-listed`() {
+        val server = WebSocketFeedTransport(port = 0, bindAddress = "127.0.0.1")
+        server.start(onClientConnected = {}, onClientDisconnected = {})
+        val client = FeedClient(Socket(InetAddress.getByName("127.0.0.1"), server.boundPort))
+        try {
+            client.sendUpgrade(
+                "dGhlIHNhbXBsZSBub25jZQ==",
+                "/feed",
+                "Origin: https://evil.example\r\n",
+            )
             assertTrue(client.readResponseHead().isEmpty())
             assertEquals(0, server.connectedClients)
         } finally {

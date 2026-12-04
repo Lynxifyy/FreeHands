@@ -43,6 +43,8 @@ import {
 } from "./mars-api.mjs";
 
 const REJECTION_BODY_MAX = 300;
+/** A dial that never completes must not hold the local socket open forever. */
+export const TUNNEL_CONNECT_TIMEOUT_MS = 15_000;
 
 /**
  * Keep an idle upstream socket warm so intermediaries between here and
@@ -59,6 +61,23 @@ export const TUNNEL_PING_INTERVAL_MS = 30_000;
 export const TUNNEL_CLOSE_SESSION_UNAVAILABLE = 4001;
 export const TUNNEL_CLOSE_GUEST_DIAL_FAILED = 4002;
 export const TUNNEL_CLOSE_UPSTREAM_ERROR = 4011;
+
+/**
+ * Opt-in multiplexing protocol. A server that echoes this subprotocol receives
+ * every local connection as a stream on one WebSocket instead of one WebSocket
+ * per TCP connection. Servers that do not echo it keep the original
+ * one-socket-per-connection behavior.
+ */
+export const TUNNEL_MUX_PROTOCOL = "mars-port-forward-mux.v1";
+
+const MUX_FRAME_OPEN = 1;
+const MUX_FRAME_DATA = 2;
+const MUX_FRAME_CLOSE = 3;
+const MUX_FRAME_ERROR = 4;
+const MUX_FRAME_HELLO = 5;
+const MUX_HEADER_BYTES = 5;
+const MUX_HELLO_PAYLOAD = Buffer.from("mars-mux/1");
+const MUX_HANDSHAKE_TIMEOUT_MS = 1_500;
 
 const RECORDED_CLOSE_CODES = new Set([
   TUNNEL_CLOSE_SESSION_UNAVAILABLE,
@@ -96,6 +115,9 @@ function buildTunnelWsUrl(apiUrl, sessionId, remotePort) {
  * @param {string} [options.address] Local bind address
  * @param {(message: string) => void} [options.log]
  * @param {number} [options.pingIntervalMs] Keepalive ping period for each upstream socket
+ * @param {number} [options.connectTimeoutMs] Maximum time to establish each upstream socket
+ * @param {boolean} [options.multiplex] Reuse one upstream WebSocket for all
+ *   local connections when the server negotiates TUNNEL_MUX_PROTOCOL
  * @param {typeof WebSocket} [options.WebSocketImpl] Override for tests
  * @returns {Promise<{sessionId: string, remotePort: number, localPort: number, getLastUpstreamFailure: () => UpstreamFailure | null, stop: () => void}>}
  */
@@ -109,6 +131,8 @@ export async function startPortForwardTunnel({
   address = "127.0.0.1",
   log = (message) => console.error(`[mars-tunnel] ${message}`),
   pingIntervalMs = TUNNEL_PING_INTERVAL_MS,
+  connectTimeoutMs = TUNNEL_CONNECT_TIMEOUT_MS,
+  multiplex = false,
   WebSocketImpl = WebSocket,
 } = {}) {
   if (!sessionId) {
@@ -134,10 +158,286 @@ export async function startPortForwardTunnel({
    */
   let lastUpstreamFailure = null;
 
+  let muxEnabled = multiplex;
+  /** @type {import("ws").WebSocket | null} */
+  let muxSocket = null;
+  let muxConnecting = null;
+  let muxKeepalive = null;
+  let nextMuxStreamId = 1;
+  const muxStreams = new Map();
+  const pendingMuxSockets = new Set();
+
+  function encodeMuxFrame(type, streamId, payload = Buffer.alloc(0)) {
+    const header = Buffer.alloc(MUX_HEADER_BYTES);
+    header.writeUInt8(type, 0);
+    header.writeUInt32BE(streamId >>> 0, 1);
+    return Buffer.concat([header, payload]);
+  }
+
+  function failMuxStreams(message) {
+    for (const stream of muxStreams.values()) {
+      stream.socket.destroy();
+    }
+    muxStreams.clear();
+    if (message) {
+      lastUpstreamFailure = {
+        closeCode: null,
+        httpStatus: null,
+        message,
+      };
+    }
+  }
+
+  function sendMuxFrame(type, streamId, payload) {
+    if (!muxSocket || muxSocket.readyState !== WebSocketImpl.OPEN) return false;
+    muxSocket.send(encodeMuxFrame(type, streamId, payload));
+    return true;
+  }
+
+  function attachMuxSocket(ws) {
+    muxSocket = ws;
+    muxKeepalive = setInterval(() => {
+      if (ws.readyState === WebSocketImpl.OPEN) ws.ping();
+    }, pingIntervalMs);
+
+    ws.on("message", (data) => {
+      const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      if (buffer.length < MUX_HEADER_BYTES) return;
+      const type = buffer.readUInt8(0);
+      const streamId = buffer.readUInt32BE(1);
+      const payload = buffer.subarray(MUX_HEADER_BYTES);
+      const stream = muxStreams.get(streamId);
+      if (!stream) return;
+      if (type === MUX_FRAME_DATA) {
+        if (!stream.socket.write(payload)) {
+          ws.pause();
+          stream.socket.once("drain", () => ws.resume());
+        }
+        return;
+      }
+      if (type === MUX_FRAME_CLOSE) {
+        muxStreams.delete(streamId);
+        stream.socket.end();
+        return;
+      }
+      if (type === MUX_FRAME_ERROR) {
+        muxStreams.delete(streamId);
+        stream.socket.destroy();
+      }
+    });
+
+    ws.on("close", (code, reason) => {
+      clearInterval(muxKeepalive);
+      muxKeepalive = null;
+      muxSocket = null;
+      if (RECORDED_CLOSE_CODES.has(code)) {
+        lastUpstreamFailure = {
+          closeCode: code,
+          httpStatus: null,
+          message: reason?.toString() ?? "",
+        };
+      }
+      failMuxStreams(null);
+    });
+    ws.on("error", (err) => {
+      log(`multiplexed tunnel error: ${err.message}`);
+    });
+  }
+
+  /**
+   * Resolve with the shared socket, or null when the server did not negotiate
+   * multiplexing and callers should fall back to a dedicated connection.
+   */
+  function ensureMuxSocket() {
+    if (!muxEnabled) return Promise.resolve(null);
+    if (muxSocket && muxSocket.readyState === WebSocketImpl.OPEN) {
+      return Promise.resolve(muxSocket);
+    }
+    if (muxConnecting) return muxConnecting;
+
+    const token = readToken();
+    if (!token) {
+      lastUpstreamFailure = {
+        closeCode: null,
+        httpStatus: 401,
+        message: "Not signed in to DigitalOcean.",
+      };
+      return Promise.resolve(null);
+    }
+
+    muxConnecting = new Promise((resolve, reject) => {
+      const ws = new WebSocketImpl(wsUrl, TUNNEL_MUX_PROTOCOL, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      let settled = false;
+      const settle = (value, error) => {
+        if (settled) return;
+        settled = true;
+        muxConnecting = null;
+        if (error) reject(error);
+        else resolve(value);
+      };
+      const timer = setTimeout(() => {
+        lastUpstreamFailure = {
+          closeCode: null,
+          httpStatus: null,
+          message: "Tunnel connection timed out.",
+        };
+        ws.terminate();
+        settle(null);
+      }, connectTimeoutMs);
+
+      ws.on("unexpected-response", (_req, res) => {
+        clearTimeout(timer);
+        let body = "";
+        res.on("data", (chunk) => {
+          body += chunk.toString();
+        });
+        res.on("end", () => {
+          const message = body.trim().slice(0, REJECTION_BODY_MAX);
+          lastUpstreamFailure = {
+            closeCode: null,
+            httpStatus: res.statusCode ?? null,
+            message,
+          };
+          log(
+            `server rejected multiplexed tunnel (${res.statusCode} ${res.statusMessage}): ${message}`,
+          );
+          // 400/426 mean "I do not speak that subprotocol"; fall back. Any
+          // other status is an authentication or routing failure that a
+          // per-connection dial would hit too.
+          if (res.statusCode === 400 || res.statusCode === 426) {
+            muxEnabled = false;
+            settle(null);
+          } else {
+            settle(null, new Error(message || "tunnel rejected"));
+          }
+        });
+      });
+
+      let handshakeTimer = null;
+      const failHandshake = () => {
+        if (settled) return;
+        log("multiplex handshake timed out; falling back");
+        clearTimeout(handshakeTimer);
+        muxEnabled = false;
+        ws.close();
+        settle(null);
+      };
+      const onHandshakeMessage = (data) => {
+        const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+        if (buffer.length < MUX_HEADER_BYTES) return;
+        if (buffer.readUInt8(0) !== MUX_FRAME_HELLO) return;
+        if (!buffer.subarray(MUX_HEADER_BYTES).equals(MUX_HELLO_PAYLOAD)) {
+          failHandshake();
+          return;
+        }
+        ws.off("message", onHandshakeMessage);
+        clearTimeout(handshakeTimer);
+        attachMuxSocket(ws);
+        settle(ws);
+      };
+
+      ws.on("open", () => {
+        clearTimeout(timer);
+        if (ws.protocol !== TUNNEL_MUX_PROTOCOL) {
+          log(
+            `multiplex protocol not negotiated (${ws.protocol || "none"}); falling back`,
+          );
+          muxEnabled = false;
+          ws.close();
+          settle(null);
+          return;
+        }
+        ws.send(encodeMuxFrame(MUX_FRAME_HELLO, 0, MUX_HELLO_PAYLOAD));
+        ws.on("message", onHandshakeMessage);
+        handshakeTimer = setTimeout(failHandshake, MUX_HANDSHAKE_TIMEOUT_MS);
+      });
+      ws.on("close", () => {
+        clearTimeout(timer);
+        clearTimeout(handshakeTimer);
+        settle(null);
+      });
+      ws.on("error", (err) => {
+        clearTimeout(timer);
+        settle(null, err);
+      });
+    });
+    return muxConnecting;
+  }
+
+  function bridgeMuxConnection(localSocket) {
+    localSocket.pause();
+    pendingMuxSockets.add(localSocket);
+
+    ensureMuxSocket()
+      .then((ws) => {
+        pendingMuxSockets.delete(localSocket);
+        if (!ws) {
+          log("multiplex unavailable; using a dedicated connection");
+          // Multiplexing unavailable: use the original one-socket-per-
+          // connection path so behavior is unchanged.
+          bridgeLegacy(localSocket);
+          return;
+        }
+        if (localSocket.destroyed) return;
+
+        const streamId = nextMuxStreamId;
+        nextMuxStreamId =
+          nextMuxStreamId >= 0xffffffff ? 1 : nextMuxStreamId + 1;
+        muxStreams.set(streamId, { socket: localSocket });
+        sendMuxFrame(MUX_FRAME_OPEN, streamId);
+
+        localSocket.on("data", (chunk) => {
+          localSocket.pause();
+          if (!muxSocket || muxSocket.readyState !== WebSocketImpl.OPEN) {
+            localSocket.destroy();
+            return;
+          }
+          muxSocket.send(
+            encodeMuxFrame(MUX_FRAME_DATA, streamId, chunk),
+            (err) => {
+              if (err) {
+                log(`multiplexed local->ws send failed: ${err.message}`);
+                localSocket.destroy();
+                return;
+              }
+              localSocket.resume();
+            },
+          );
+        });
+        localSocket.on("close", () => {
+          muxStreams.delete(streamId);
+          sendMuxFrame(MUX_FRAME_CLOSE, streamId);
+        });
+        localSocket.on("error", () => {
+          muxStreams.delete(streamId);
+          sendMuxFrame(MUX_FRAME_CLOSE, streamId);
+        });
+        localSocket.resume();
+      })
+      .catch((err) => {
+        pendingMuxSockets.delete(localSocket);
+        log(`multiplexed tunnel dial failed: ${err.message}`);
+        localSocket.destroy();
+      });
+  }
+
   function bridgeConnection(localSocket) {
     activeSockets.add(localSocket);
     localSocket.once("close", () => activeSockets.delete(localSocket));
+    if (muxEnabled) {
+      bridgeMuxConnection(localSocket);
+      return;
+    }
+    bridgeLegacy(localSocket);
+  }
 
+  function bridgeLegacy(localSocket) {
+    // Hold the local stream until the upstream handshake finishes; otherwise
+    // a client that writes immediately would emit data before the handler is
+    // attached and lose those bytes.
+    localSocket.pause();
     const token = readToken();
     if (!token) {
       lastUpstreamFailure = {
@@ -153,6 +453,17 @@ export async function startPortForwardTunnel({
       headers: { Authorization: `Bearer ${token}` },
     });
     let rejected = false;
+    const connectTimer = setTimeout(() => {
+      if (ws.readyState !== WebSocketImpl.CONNECTING) return;
+      lastUpstreamFailure = {
+        closeCode: null,
+        httpStatus: null,
+        message: "Tunnel connection timed out.",
+      };
+      log("tunnel dial timed out");
+      ws.terminate();
+      localSocket.end();
+    }, connectTimeoutMs);
 
     // Fires when the server answers the handshake with a non-101 status
     // (e.g. a rejected/invalid token) — doctl's equivalent is
@@ -183,6 +494,7 @@ export async function startPortForwardTunnel({
     // unbounded amount of the stream in memory.
     let keepalive = null;
     ws.on("open", () => {
+      clearTimeout(connectTimer);
       lastUpstreamFailure = null;
       keepalive = setInterval(() => {
         if (ws.readyState === WebSocketImpl.OPEN) ws.ping();
@@ -205,9 +517,11 @@ export async function startPortForwardTunnel({
           localSocket.once("drain", () => ws.resume());
         }
       });
+      localSocket.resume();
     });
 
     ws.on("close", (code, reason) => {
+      clearTimeout(connectTimer);
       clearInterval(keepalive);
       if (RECORDED_CLOSE_CODES.has(code)) {
         lastUpstreamFailure = {
@@ -265,6 +579,20 @@ export async function startPortForwardTunnel({
         localPort: boundPort,
         getLastUpstreamFailure: () => lastUpstreamFailure,
         stop() {
+          for (const socket of pendingMuxSockets) {
+            socket.destroy();
+          }
+          pendingMuxSockets.clear();
+          for (const stream of muxStreams.values()) {
+            stream.socket.destroy();
+          }
+          muxStreams.clear();
+          clearInterval(muxKeepalive);
+          muxKeepalive = null;
+          if (muxSocket) {
+            muxSocket.close();
+            muxSocket = null;
+          }
           for (const socket of activeSockets) {
             socket.destroy();
           }

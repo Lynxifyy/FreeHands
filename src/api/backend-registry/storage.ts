@@ -107,11 +107,8 @@ export function readStoredBackends(): Backend[] {
   try {
     const lockedCloudBackend = makeLockedCloudBackend();
     if (lockedCloudBackend) {
-      writeStoredBackends([lockedCloudBackend]);
-      const activeSelection = readStoredActiveBackend();
-      if (activeSelection?.backendId !== lockedCloudBackend.id) {
-        writeStoredActiveBackend({ backendId: lockedCloudBackend.id });
-      }
+      // Override the visible list without erasing the user's own backends:
+      // unlocking the deployment must bring them back untouched.
       return [lockedCloudBackend];
     }
 
@@ -213,9 +210,22 @@ export function readStoredActiveBackend(): BackendSelection | null {
   );
   if (sessionSelection) return sessionSelection;
 
-  return parseBackendSelection(
+  const localSelection = parseBackendSelection(
     readStorageItem(window.localStorage, ACTIVE_BACKEND_STORAGE_KEY),
   );
+  if (localSelection) return localSelection;
+
+  // A locked deployment only ever exposes its Cloud backend, so an unset
+  // selection means that backend is active.
+  try {
+    const lockedCloudBackend = makeLockedCloudBackend();
+    if (lockedCloudBackend) {
+      return { backendId: lockedCloudBackend.id, orgId: null };
+    }
+  } catch {
+    // A test or embedder may mock only part of the agent-server config.
+  }
+  return null;
 }
 
 export function writeStoredActiveBackend(

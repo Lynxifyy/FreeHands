@@ -54,7 +54,7 @@ class AgentExecutionService : Service() {
     @Volatile
     private var agentLoop: AgentLoop? = null
 
-    private var started = false
+    private val started = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -111,10 +111,9 @@ class AgentExecutionService : Service() {
     }
 
     private fun startAgent() {
-        if (started) {
+        if (!started.compareAndSet(false, true)) {
             return
         }
-        started = true
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -150,7 +149,9 @@ class AgentExecutionService : Service() {
         )
         bridge = nativeBridge
 
-        val transport = WebSocketFeedTransport()
+        val feedToken = java.util.UUID.randomUUID().toString()
+        val transport = WebSocketFeedTransport(authToken = feedToken)
+        AgentRuntime.update { it.copy(feedToken = feedToken) }
         val server = LiveFeedServer(
             transport = transport,
             recorder = sessionRecorder,
@@ -188,6 +189,7 @@ class AgentExecutionService : Service() {
         nativeBridge.setConsumer(server)
         if (nativeBridge.start()) {
             server.start()
+            AgentRuntime.update { it.copy(feedPort = transport.boundPort) }
             actionDispatcher.start()
             startCapture(capturePipeline, settings)
             startHealthEndpoint(server, actionDispatcher)
@@ -256,10 +258,13 @@ class AgentExecutionService : Service() {
      * build without them simply has no cloud route.
      */
     private fun buildInference(): LocalInferenceService = LocalInferenceService(
-        local = LiteLLMInference.open(this),
+        local = LiteLLMInference.open(
+            this,
+            memoryBudgetMb = OnDeviceMemoryBudgetPolicy.forProfile(profile),
+        ),
         cloud = OpenHandsCloudInference.fromConfig(
             baseUrl = BuildConfig.FREEHANDS_CLOUD_BASE_URL,
-            apiKey = BuildConfig.FREEHANDS_CLOUD_API_KEY,
+            apiKey = CloudInferenceSettings.apiKey(this),
             model = BuildConfig.FREEHANDS_CLOUD_MODEL,
         ),
         connectivity = ConnectivityProbe { isOnline() },
@@ -316,10 +321,9 @@ class AgentExecutionService : Service() {
     }
 
     private fun stopAgent() {
-        if (!started) {
+        if (!started.compareAndSet(true, false)) {
             return
         }
-        started = false
         agentLoop?.cancel()
         agentRunning.set(false)
         healthServer?.stop()
@@ -348,7 +352,15 @@ class AgentExecutionService : Service() {
         inference = null
         FreeHandsAccessibilityService.recorder = null
 
-        AgentRuntime.update { it.copy(serviceRunning = false, feedRunning = false, connectedViewers = 0) }
+        AgentRuntime.update {
+            it.copy(
+                serviceRunning = false,
+                feedRunning = false,
+                connectedViewers = 0,
+                feedToken = "",
+                feedPort = 0,
+            )
+        }
     }
 
     /** Routes an action to the accessibility service. */
@@ -362,7 +374,10 @@ class AgentExecutionService : Service() {
     private fun isOnline(): Boolean {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
             ?: return false
-        return manager.activeNetworkInfo != null
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     /**
@@ -406,7 +421,7 @@ class AgentExecutionService : Service() {
         val server = feedServer
         AgentRuntime.update {
             it.copy(
-                serviceRunning = started,
+                serviceRunning = started.get(),
                 feedRunning = server?.isRunning == true,
                 nativeBridgeAvailable = ScrcpyBridge.isAvailable,
                 captureRunning = capture?.isRunning == true,

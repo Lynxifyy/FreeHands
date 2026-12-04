@@ -12,9 +12,11 @@ const discoverModels = vi.hoisted(() => vi.fn());
 vi.mock("@openhands/typescript-client/clients", () => ({
   BashClient: class {
     executeCommand = executeCommand;
+    close = vi.fn();
   },
   ACPClient: class {
     discoverModels = discoverModels;
+    close = vi.fn();
   },
 }));
 vi.mock("#/api/agent-server-client-options", () => ({

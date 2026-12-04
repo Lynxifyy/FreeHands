@@ -2,6 +2,7 @@ import type { RecommendedAutomation } from "@openhands/extensions/automations";
 import { I18nKey } from "#/i18n/declaration";
 import { getResponderIntegrationIds } from "#/manifests/automation-interface";
 import { getRequiredIntegrationIds } from "#/utils/automation-catalog";
+import { FREEHANDS_CLOUD_HOST } from "#/constants/freehands-cloud";
 import { PRODUCT_URL } from "#/utils/constants";
 
 /** OpenHands Cloud integrations page — where always-on responders are set up. */
@@ -23,10 +24,8 @@ export function isResponderAutomation(
   return ids.length > 0 && ids.every((id) => responderIds.includes(id));
 }
 
-/**
- * Where a responder runs. Only `local` and `openhands-cloud` are wired today;
- * `user-cloud` is reserved for a future remote-deployment target.
- */
+/** Where a responder runs. */
+
 export type ResponderDeploymentTarget =
   | "local"
   | "user-cloud"
@@ -57,6 +56,7 @@ export interface ResponderDeploymentOption {
  */
 export function resolveResponderDeploymentOption(
   target: ResponderDeploymentTarget,
+  context: { userCloudHost?: string } = {},
 ): ResponderDeploymentOption {
   switch (target) {
     case "local":
@@ -80,8 +80,24 @@ export function resolveResponderDeploymentOption(
         primaryActionTestId: "responder-deployment-open-openhands-cloud",
         action: { kind: "open-url", url: OPENHANDS_CLOUD_INTEGRATIONS_URL },
       };
-    case "user-cloud":
-      throw new Error("User Cloud responder deployment is not yet supported");
+    case "user-cloud": {
+      const host = (context.userCloudHost ?? FREEHANDS_CLOUD_HOST).replace(
+        /\/+$/,
+        "",
+      );
+      return {
+        target,
+        testId: "responder-deployment-option-user-cloud",
+        titleKey: I18nKey.RESPONDER_DEPLOYMENT$USER_CLOUD_TITLE,
+        descriptionKey: I18nKey.RESPONDER_DEPLOYMENT$USER_CLOUD_DESCRIPTION,
+        primaryActionKey: I18nKey.RESPONDER_DEPLOYMENT$USER_CLOUD_ACTION,
+        primaryActionTestId: "responder-deployment-open-user-cloud",
+        action: {
+          kind: "open-url",
+          url: `${host}/settings/integrations`,
+        },
+      };
+    }
     default: {
       const exhaustive: never = target;
       return exhaustive;
@@ -89,6 +105,6 @@ export function resolveResponderDeploymentOption(
   }
 }
 
-/** Targets the modal renders today, in display order (excludes `user-cloud`). */
+/** Targets the modal renders, in display order. */
 export const VISIBLE_RESPONDER_DEPLOYMENT_TARGETS: ResponderDeploymentTarget[] =
-  ["local", "openhands-cloud"];
+  ["local", "user-cloud", "openhands-cloud"];

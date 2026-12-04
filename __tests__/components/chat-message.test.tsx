@@ -135,12 +135,16 @@ describe("ChatMessage", () => {
     expect(screen.getByText("Hello, World!")).toBeInTheDocument();
   });
 
-  it("should support code syntax highlighting", () => {
+  it("should support code syntax highlighting", async () => {
     const code = "```js\nconsole.log('Hello, World!')\n```";
     render(<ChatMessage type="user" message={code} />);
 
-    // SyntaxHighlighter breaks the code blocks into "tokens"
-    expect(screen.getByText("console")).toBeInTheDocument();
+    // The highlighter is lazy-loaded; SyntaxHighlighter breaks the code block
+    // into "tokens" once its chunk resolves.
+    await waitFor(
+      () => expect(screen.getByText("console")).toBeInTheDocument(),
+      { timeout: 10_000 },
+    );
     expect(screen.getByText("log")).toBeInTheDocument();
     expect(screen.getByText("'Hello, World!'")).toBeInTheDocument();
   });

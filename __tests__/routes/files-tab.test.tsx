@@ -348,7 +348,10 @@ describe("FilesTab", () => {
 
     const iframe = await screen.findByTestId("file-content-viewer-iframe");
     expect(iframe).toHaveAttribute("src", `${staticUrl}?v=0`);
-    expect(iframe).toHaveAttribute("sandbox", "allow-same-origin");
+    expect(iframe).toHaveAttribute(
+      "sandbox",
+      "allow-same-origin allow-scripts",
+    );
   });
 
   it("re-requests the rich preview and the new-window link on Refresh", async () => {

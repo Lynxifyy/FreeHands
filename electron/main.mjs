@@ -47,6 +47,7 @@ import {
   nativeImage,
   nativeTheme,
   safeStorage,
+  session,
   shell,
 } from "electron";
 import { chmodSync, existsSync } from "node:fs";
@@ -54,7 +55,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
-import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import {
+  isExternalBrowsableUrl,
+  isLoopbackAppUrl,
+  setLoopbackAppOrigin,
+} from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -134,7 +139,9 @@ function injectBundledUv() {
       chmodSync(uvPath, 0o755);
       const uvxPath = join(binDir, uvxName);
       if (existsSync(uvxPath)) chmodSync(uvxPath, 0o755);
-    } catch {}
+    } catch (error) {
+      console.warn("[desktop] Could not chmod bundled uv binaries:", error);
+    }
   }
 
   const sep = isWin ? ";" : ":";
@@ -242,8 +249,8 @@ function injectBundledNode() {
       const p = join(binDir, name);
       try {
         if (existsSync(p)) chmodSync(p, 0o755);
-      } catch {
-        // best-effort: a stale read-only mount or test fixture is fine to skip
+      } catch (error) {
+        console.warn(`[desktop] Could not chmod bundled ${name}:`, error);
       }
     }
   }
@@ -356,10 +363,15 @@ function createLoadingWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       // Bridges the startup-log console over IPC (see preload.cjs).
       preload: join(__dirname, "preload.cjs"),
     },
   });
+
+  loadingWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  loadingWin.webContents.on("will-navigate", (event) => event.preventDefault());
+  loadingWin.webContents.on("will-redirect", (event) => event.preventDefault());
 
   // The renderer can only receive IPC once the page has loaded — replay the
   // lines buffered until now, then stream live batches (see appendBootLog).
@@ -415,7 +427,7 @@ function createMainWindow() {
   mainWin.on("enter-full-screen", sendFullScreenState);
   mainWin.on("leave-full-screen", sendFullScreenState);
 
-  mainWin.loadURL("http://localhost:8000");
+  mainWin.loadURL(appOrigin);
 
   mainWin.once("ready-to-show", () => {
     loadingWin?.destroy();
@@ -475,15 +487,18 @@ function createMainWindow() {
   // OAuth verification URL — open it in the system browser and close the
   // now-unneeded Electron popup.
   mainWin.webContents.on("did-create-window", (popupWin) => {
-    popupWin.webContents.on("will-navigate", (_event, url) => {
+    popupWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    const leavePopup = (event, url) => {
       if (url !== "about:blank" && !isLoopbackAppUrl(url)) {
-        _event.preventDefault();
+        event.preventDefault();
         if (isExternalBrowsableUrl(url)) {
           shell.openExternal(url);
         }
         popupWin.close();
       }
-    });
+    };
+    popupWin.webContents.on("will-navigate", leavePopup);
+    popupWin.webContents.on("will-redirect", leavePopup);
   });
 
   mainWin.on("closed", () => {
@@ -510,6 +525,8 @@ let bootLogPending = [];
 let bootLogFlushTimer = null;
 let bootLogReady = false; // true once loading.html has loaded and can receive
 let fatalSummary = null;
+let appOrigin = "http://localhost:8000";
+let stackReady = false;
 
 // SGR color codes AND cursor-control CSI sequences (uv/uvicorn can emit
 // either when they mis-detect a TTY).
@@ -526,7 +543,13 @@ function sanitizeLogLine(line) {
     .split("\r")
     .map((s) => s.trim())
     .filter(Boolean);
-  return frames.length ? frames[frames.length - 1] : "";
+  const text = frames.length ? frames[frames.length - 1] : "";
+  return text
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer <redacted>")
+    .replace(
+      /\b(api[_-]?key|token|secret|password)\b\s*[:=]\s*\S+/gi,
+      "$1=<redacted>",
+    );
 }
 
 function appendBootLog(name, line, level) {
@@ -604,6 +627,10 @@ ipcMain.handle("boot-log:quit", (event) => {
 // Synchronous so the preload has the state before the first render; a
 // renderer that starts with "not fullscreen" paints the band and then drops it.
 ipcMain.on("window:full-screen:get", (event) => {
+  if (event.sender !== mainWin?.webContents) {
+    event.returnValue = false;
+    return;
+  }
   const win = BrowserWindow.fromWebContents(event.sender);
   event.returnValue = win !== null && !win.isDestroyed() && win.isFullScreen();
 });
@@ -722,12 +749,34 @@ async function startStack() {
         "Check your internet connection and try again.",
     );
   }
+  return result;
 }
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
 app.whenReady().then(async () => {
   nativeTheme.themeSource = "dark";
+
+  // The renderer is local application code; grant only the permissions it
+  // actually uses, and only to the pinned app origin.
+  const allowedPermissions = new Set([
+    "clipboard-read",
+    "clipboard-sanitized-write",
+    "notifications",
+  ]);
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback) => {
+      callback(
+        allowedPermissions.has(permission) &&
+          isLoopbackAppUrl(webContents.getURL()),
+      );
+    },
+  );
+  session.defaultSession.setPermissionCheckHandler(
+    (_webContents, permission, requestingOrigin) =>
+      allowedPermissions.has(permission) &&
+      isLoopbackAppUrl(requestingOrigin),
+  );
 
   // Set the dock icon explicitly on macOS so `npm run desktop` shows the
   // OpenHands logo instead of the default Electron logo. In a packaged
@@ -756,7 +805,9 @@ app.whenReady().then(async () => {
       }
     },
   });
-  marsTunnelBridge.registerIpc(ipcMain);
+  marsTunnelBridge.registerIpc(ipcMain, {
+    isTrustedSender: (event) => event.sender === mainWin?.webContents,
+  });
 
   if (!uvxAvailable()) {
     dialog.showErrorBox(
@@ -773,11 +824,13 @@ app.whenReady().then(async () => {
 
   try {
     setBootPhase("Starting backend services…");
-    await startStack();
+    const { config } = await startStack();
+    appOrigin = `http://localhost:${config.ingressPort}`;
+    setLoopbackAppOrigin(appOrigin);
 
     // Stage 1: ingress proxy is bound (anything < 500 on /).
     setBootPhase("Waiting for proxy…");
-    await waitForUrl("http://localhost:8000");
+    await waitForUrl(appOrigin);
 
     // Stage 2: the agent-server behind the proxy is actually serving
     // requests. `startStack()` already waited for this internally, but we
@@ -785,14 +838,15 @@ app.whenReady().then(async () => {
     // window between processes binding, we still open the main window with
     // a live backend. Cheap (a single 200 response) when everything is up.
     setBootPhase("Connecting to agent server…");
-    await waitForAgentServer("http://localhost:8000/server_info", 60_000);
+    await waitForAgentServer(`${appOrigin}/server_info`, 60_000);
 
     setBootPhase("Ready.");
+    stackReady = true;
     createMainWindow();
   } catch (err) {
     const summary =
       err.message +
-      " Ensure ports 8000, 18000, and 18001 are free, then try again.";
+      ` Ensure the ports behind ${appOrigin} are free, then try again.`;
     // Record the failure in the terminal and the startup-log buffer so it
     // shows (and copies) as the final console line.
     console.error("[desktop] Startup failed:", err);
@@ -877,6 +931,7 @@ app.on("window-all-closed", () => {
 
 // macOS: clicking the dock icon when no window is open re-launches the app.
 app.on("activate", () => {
+  if (!stackReady) return;
   if (BrowserWindow.getAllWindows().length === 0) {
     // The backend is already running — just open a new renderer window.
     if (mainWin === null) createMainWindow();

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let useConversationStore: (typeof import("#/stores/conversation-store"))["useConversationStore"];
+let getAttachmentId: (typeof import("#/utils/attachment-id"))["getAttachmentId"];
 
 const defaultConversationState: {
   selectedTab: "files";
@@ -35,6 +36,7 @@ describe("conversation store", () => {
     });
     vi.resetModules();
     ({ useConversationStore } = await import("#/stores/conversation-store"));
+    ({ getAttachmentId } = await import("#/utils/attachment-id"));
   });
 
   it("starts with the complete transient state reset", () => {
@@ -44,7 +46,7 @@ describe("conversation store", () => {
       images: [],
       files: [],
       imagesMarkedUploadAsFile: [],
-      pastedImageNames: [],
+      pastedImageIds: [],
       loadingFiles: [],
       loadingImages: [],
       messageToSend: null,
@@ -107,20 +109,33 @@ describe("conversation store", () => {
     });
   });
 
-  describe("pastedImageNames", () => {
-    it("tracks attached image names for the upload-as-file control", () => {
-      useConversationStore.getState().markImagesAsPasted(["shot.png"]);
-      expect(useConversationStore.getState().pastedImageNames).toEqual([
-        "shot.png",
+  describe("pastedImageIds", () => {
+    it("tracks attached image identities for the upload-as-file control", () => {
+      const image = new File(["x"], "shot.png", { type: "image/png" });
+      useConversationStore.getState().markImagesAsPasted([image]);
+      expect(useConversationStore.getState().pastedImageIds).toEqual([
+        getAttachmentId(image),
       ]);
     });
 
-    it("clears pasted names when the image is removed", () => {
+    it("tracks same-named pasted images independently", () => {
+      const first = new File(["x"], "same.png", { type: "image/png" });
+      const second = new File(["y"], "same.png", { type: "image/png" });
+
+      const store = useConversationStore.getState();
+      store.addImages([first, second]);
+      store.markImagesAsPasted([first, second]);
+      store.removeImage(0);
+      expect(useConversationStore.getState().pastedImageIds).toEqual([
+        getAttachmentId(second),
+      ]);
+    });
+    it("clears the pasted id when the image is removed", () => {
       const image = new File(["x"], "shot.png", { type: "image/png" });
       useConversationStore.getState().addImages([image]);
-      useConversationStore.getState().markImagesAsPasted(["shot.png"]);
+      useConversationStore.getState().markImagesAsPasted([image]);
       useConversationStore.getState().removeImage(0);
-      expect(useConversationStore.getState().pastedImageNames).toEqual([]);
+      expect(useConversationStore.getState().pastedImageIds).toEqual([]);
     });
   });
 
@@ -168,14 +183,20 @@ describe("conversation store", () => {
     store.addImages([secondImage]);
     store.addFiles([firstFile]);
     store.addFiles([secondFile]);
-    store.markImagesAsPasted(["first.png", "first.png", "second.png"]);
-    store.toggleImageUploadAsFile("first.png");
-    store.toggleImageUploadAsFile("second.png");
+    store.markImagesAsPasted([firstImage, firstImage, secondImage]);
+    store.toggleImageUploadAsFile(firstImage);
+    store.toggleImageUploadAsFile(secondImage);
     store.removeImage(99);
     expect(useConversationStore.getState()).toMatchObject({
       images: [firstImage, secondImage],
-      imagesMarkedUploadAsFile: ["first.png", "second.png"],
-      pastedImageNames: ["first.png", "second.png"],
+      imagesMarkedUploadAsFile: [
+        getAttachmentId(firstImage),
+        getAttachmentId(secondImage),
+      ],
+      pastedImageIds: [
+        getAttachmentId(firstImage),
+        getAttachmentId(secondImage),
+      ],
     });
 
     store.removeImage(0);
@@ -183,8 +204,8 @@ describe("conversation store", () => {
     expect(useConversationStore.getState()).toMatchObject({
       images: [secondImage],
       files: [secondFile],
-      imagesMarkedUploadAsFile: ["second.png"],
-      pastedImageNames: ["second.png"],
+      imagesMarkedUploadAsFile: [getAttachmentId(secondImage)],
+      pastedImageIds: [getAttachmentId(secondImage)],
     });
 
     store.removeFile(99);
@@ -225,6 +246,49 @@ describe("conversation store", () => {
     });
   });
 
+  it("marks and removes same-named images independently", () => {
+    const first = new File(["a"], "same.png", { type: "image/png" });
+    const second = new File(["b"], "same.png", { type: "image/png" });
+    const store = useConversationStore.getState();
+
+    store.addImages([first, second]);
+    store.toggleImageUploadAsFile(first);
+    expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual([
+      getAttachmentId(first),
+    ]);
+
+    store.toggleImageUploadAsFile(second);
+    expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual([
+      getAttachmentId(first),
+      getAttachmentId(second),
+    ]);
+
+    store.removeImage(0);
+    expect(useConversationStore.getState()).toMatchObject({
+      images: [second],
+      imagesMarkedUploadAsFile: [getAttachmentId(second)],
+    });
+  });
+
+  it("converts a loading image's name marker when its File arrives", () => {
+    const first = new File(["a"], "same.png", { type: "image/png" });
+    const second = new File(["b"], "same.png", { type: "image/png" });
+    const store = useConversationStore.getState();
+
+    store.toggleImageUploadAsFile("same.png");
+    store.addImages([first, second]);
+
+    expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual([
+      getAttachmentId(first),
+      getAttachmentId(second),
+    ]);
+
+    store.toggleImageUploadAsFile(first);
+    expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual([
+      getAttachmentId(second),
+    ]);
+  });
+
   it("clears every attachment and loading collection together", () => {
     const image = new File(["a"], "one.png", { type: "image/png" });
     const file = new File(["a"], "one.txt");
@@ -232,7 +296,7 @@ describe("conversation store", () => {
     store.addImages([image]);
     store.addFiles([file]);
     store.toggleImageUploadAsFile("one.png");
-    store.markImagesAsPasted(["one.png"]);
+    store.markImagesAsPasted([image]);
     store.addFileLoading("one.txt");
     store.addImageLoading("one.png");
 
@@ -242,7 +306,7 @@ describe("conversation store", () => {
       images: [],
       files: [],
       imagesMarkedUploadAsFile: [],
-      pastedImageNames: [],
+      pastedImageIds: [],
       loadingFiles: [],
       loadingImages: [],
     });

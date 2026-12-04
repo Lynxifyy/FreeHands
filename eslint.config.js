@@ -78,10 +78,22 @@ function createNoDirectAgentServerFetchRule() {
         return null;
       }
 
+      function isFetchCallee(callee) {
+        if (callee.type === "Identifier") return callee.name === "fetch";
+        return (
+          callee.type === "MemberExpression" &&
+          !callee.computed &&
+          callee.property.type === "Identifier" &&
+          callee.property.name === "fetch" &&
+          callee.object.type === "Identifier" &&
+          ["window", "globalThis", "self"].includes(callee.object.name)
+        );
+      }
+
       return {
         CallExpression(node) {
           const callee = node.callee;
-          if (callee.type !== "Identifier" || callee.name !== "fetch") return;
+          if (!isFetchCallee(callee)) return;
           const urlNode = node.arguments[0];
           if (!urlNode) return;
           const url = resolveStaticUrl(urlNode);
@@ -142,7 +154,6 @@ export default [
       sourceType: "module",
       parser: tsParser,
       parserOptions: {
-        project: "./tsconfig.json",
         ecmaFeatures: { jsx: true },
       },
       globals: {
@@ -383,8 +394,28 @@ export default [
       ],
       "react/prop-types": "off",
       "react/no-array-index-key": "off",
-      "react-hooks/exhaustive-deps": "off",
+      "react-hooks/exhaustive-deps": "warn",
       "react/react-in-jsx-scope": "off",
+    },
+  },
+
+  // Type-aware @typescript-eslint rules need parser services, which plain
+  // JavaScript files do not have.
+  {
+    files: ["**/*.{js,jsx,mjs,cjs}"],
+    rules: {
+      "@typescript-eslint/prefer-optional-chain": "off",
+    },
+  },
+
+  // Type-aware parsing only for TypeScript sources; .mjs/.cjs scripts are
+  // not part of tsconfig.json and would otherwise fail with a parser error.
+  {
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: {
+      parserOptions: {
+        project: "./tsconfig.json",
+      },
     },
   },
 

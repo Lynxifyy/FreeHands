@@ -22,7 +22,6 @@ import {
   isGoalConversationStateUpdateEvent,
   isMessageEvent,
 } from "#/types/agent-server/type-guards";
-import { useConfig } from "#/hooks/query/use-config";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useAgentState, usePlanningAgentState } from "#/hooks/use-agent-state";
 import { AgentState } from "#/types/agent-state";
@@ -103,7 +102,6 @@ const shouldShowSkillReadyEvent = (messageEvent: MessageEvent): boolean => {
 interface CommonProps {
   isLastMessage: boolean;
   isInLast10Actions: boolean;
-  config: unknown;
   isFromPlanningAgent: boolean;
 }
 
@@ -147,14 +145,15 @@ const renderUserMessageWithSkillReady = (
  * only subscribes on this rare row, not every message in the conversation.
  */
 function PlanningObservationPreview({
-  planContent,
   isLastMessage,
-  isMainAgentRunning,
 }: {
-  planContent: string | null;
   isLastMessage: boolean;
-  isMainAgentRunning: boolean;
 }) {
+  const planContent = useConversationStore((state) => state.planContent);
+  const { curAgentState } = useAgentState();
+  const isMainAgentRunning =
+    curAgentState === AgentState.RUNNING ||
+    curAgentState === AgentState.LOADING;
   const {
     localPlanningConversationId,
     curPlanningAgentState,
@@ -177,6 +176,48 @@ function PlanningObservationPreview({
   );
 }
 
+/**
+ * The visible part of a streamed agent reply. Kept as a pure renderer so the
+ * two callers (a live delta and a finished message still being revealed) share
+ * the same formatting.
+ */
+function renderStreamingReplyContent({
+  streamedContent,
+  reasoning,
+  isFromPlanningAgent,
+  timestamp,
+}: {
+  streamedContent: string;
+  reasoning: string;
+  isFromPlanningAgent: boolean;
+  timestamp?: string;
+}) {
+  // Route an inline  thinking block to the thinking section, not the bubble.
+  const { reasoning: inlineThink, message } = splitInlineThink(
+    streamedContent,
+    {
+      streaming: true,
+    },
+  );
+  const reasoningContent = [reasoning, inlineThink]
+    .filter(Boolean)
+    .join("\n\n");
+  return (
+    <>
+      {reasoningContent && <CollapsibleThinking content={reasoningContent} />}
+      {message && (
+        <ChatMessage
+          type="agent"
+          message={message}
+          isFromPlanningAgent={isFromPlanningAgent}
+          timestamp={timestamp}
+          isStreaming
+        />
+      )}
+    </>
+  );
+}
+
 function EventMessageComponent({
   event,
   messages,
@@ -187,25 +228,11 @@ function EventMessageComponent({
   showPlanPreview,
   suppressThought = false,
 }: EventMessageProps) {
-  const { data: config } = useConfig();
-  const planContent = useConversationStore((state) => state.planContent);
-  const { curAgentState } = useAgentState();
-
-  // Planner-running state is folded in by PlanningObservationPreview below,
-  // not read here, to avoid a second useAgentState() subscription per row.
-  const isAgentRunning =
-    curAgentState === AgentState.RUNNING ||
-    curAgentState === AgentState.LOADING;
-
   // Read isFromPlanningAgent directly from the event object
   const isFromPlanningAgent = event.isFromPlanningAgent || false;
 
-  // Streaming slots render on a clock rather than at the granularity the
-  // network delivered (#15493). Unconditional: hooks cannot be nested in the
-  // per-kind branches below. A finished agent message is fed through it too:
-  // it replaces its slot in place, so the reveal carries on from where the
-  // slot left off instead of the unrevealed rest appearing at once. Any other
-  // message mounts complete and is shown as is.
+  // A finished agent message replaces its streaming slot in place, so the
+  // reveal must continue from the same hook instance rather than remounting.
   const finishedReply =
     isMessageEvent(event) && event.source === "agent"
       ? parseMessageFromEvent(event)
@@ -218,7 +245,6 @@ function EventMessageComponent({
   const commonProps = {
     isLastMessage,
     isInLast10Actions,
-    config,
     isFromPlanningAgent,
   };
 
@@ -251,38 +277,31 @@ function EventMessageComponent({
     );
   }
 
-  const renderStreamingReply = (reasoning: string) => {
-    // Route an inline <think> block to the thinking section, not the bubble.
-    const { reasoning: inlineThink, message } = splitInlineThink(
-      streamedContent,
-      { streaming: true },
-    );
-    const reasoningContent = [reasoning, inlineThink]
-      .filter(Boolean)
-      .join("\n\n");
-    return (
-      <>
-        {reasoningContent && <CollapsibleThinking content={reasoningContent} />}
-        {message && (
-          <ChatMessage
-            type="agent"
-            message={message}
-            isFromPlanningAgent={isFromPlanningAgent}
-            timestamp={event.timestamp}
-            isStreaming
-          />
-        )}
-      </>
-    );
-  };
-
   if (isStreamingDeltaEvent(event)) {
-    return renderStreamingReply(event.reasoning_content ?? "");
+    return renderStreamingReplyContent({
+      streamedContent,
+      reasoning: event.reasoning_content ?? "",
+      isFromPlanningAgent,
+      timestamp: event.timestamp,
+    });
   }
 
-  // The finished reply is still being revealed: keep the streaming bubble.
-  if (isMessageEvent(event) && streamedContent.length < finishedReply.length) {
-    return renderStreamingReply(getReasoningContent(event.llm_message));
+  if (isMessageEvent(event) && event.source === "agent") {
+    if (streamedContent.length < finishedReply.length) {
+      return renderStreamingReplyContent({
+        streamedContent,
+        reasoning: getReasoningContent(event.llm_message),
+        isFromPlanningAgent,
+        timestamp: event.timestamp,
+      });
+    }
+    return (
+      <UserAssistantEventMessage
+        event={event}
+        isLastMessage={isLastMessage}
+        isFromPlanningAgent={isFromPlanningAgent}
+      />
+    );
   }
 
   // Finish actions
@@ -335,13 +354,7 @@ function EventMessageComponent({
           ? shouldShowPlanPreview(event.id, planPreviewEventIds)
           : false)
       ) {
-        return (
-          <PlanningObservationPreview
-            planContent={planContent}
-            isLastMessage={isLastMessage}
-            isMainAgentRunning={isAgentRunning}
-          />
-        );
+        return <PlanningObservationPreview isLastMessage={isLastMessage} />;
       }
       // Not the designated preview event for this phase - render nothing
       // This prevents duplicate previews within the same phase

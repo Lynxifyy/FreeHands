@@ -477,7 +477,6 @@ export function MCPServerForm({
           items={serverTypeOptions}
           selectedKey={serverType}
           onSelectionChange={(key) => setServerType(key as MCPServerType)}
-          onInputChange={() => {}} // Prevent input changes
           isClearable={false}
           allowsCustomValue={false}
           required
@@ -522,7 +521,6 @@ export function MCPServerForm({
             items={authModeOptions}
             selectedKey={authMode}
             onSelectionChange={(key) => setAuthMode(key as RemoteAuthMode)}
-            onInputChange={() => {}}
             isClearable={false}
             allowsCustomValue={false}
             wrapperClassName="w-full min-w-0"
@@ -570,7 +568,6 @@ export function MCPServerForm({
                 onSelectionChange={(key) =>
                   setOAuthClientAuthMethod(key as OAuthClientAuthMethodOption)
                 }
-                onInputChange={() => {}}
                 isClearable={false}
                 allowsCustomValue={false}
                 wrapperClassName="w-full min-w-0"

@@ -270,7 +270,6 @@ function SavedDraftsGroup({
                         : t(I18nKey.AUTOMATION_SETUP$TEST_DRAFT)
                     }
                     disabled
-                    onClick={() => onTest(draft)}
                     className={automationIconActionButtonClassName}
                   >
                     <PlayIcon className="size-4 shrink-0" aria-hidden />

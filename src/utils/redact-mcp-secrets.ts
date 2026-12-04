@@ -23,6 +23,12 @@ const GENERIC_SECRET_PATTERNS: RegExp[] = [
   /\bxox[a-z](?:-[A-Za-z0-9]+)+/g,
   // Linear API keys.
   /\blin_api_[A-Za-z0-9]{10,}\b/g,
+  // OpenAI and Anthropic API keys.
+  /\bsk-(?:ant-)?[A-Za-z0-9_-]{16,}\b/g,
+  // AWS access key ids.
+  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
+  // PEM-encoded private keys (including RSA/EC/OPENSSH blocks).
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
   // JWT-shaped values (three base64url segments starting with "eyJ").
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g,
 ];

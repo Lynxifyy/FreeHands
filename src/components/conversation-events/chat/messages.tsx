@@ -14,18 +14,18 @@ import { useModelStore } from "#/stores/model-store";
 import { ModelMessages } from "#/components/features/chat/model-messages";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { ConversationConfirmationButtons } from "#/components/shared/buttons/conversation-confirmation-buttons";
+import { VirtualizedList } from "#/components/shared/virtualized-list";
+import { useOptionalScrollContext } from "#/context/scroll-context";
 
 interface MessagesProps {
   messages: OpenHandsEvent[]; // UI events (actions replaced by observations)
   allEvents: OpenHandsEvent[]; // Full event history (for action lookup)
 }
 
-const getLastEventId = (events: OpenHandsEvent[]) => events.at(-1)?.id;
-const getLastEvent = (events: OpenHandsEvent[]) => events.at(-1);
-
 export const Messages: React.FC<MessagesProps> = React.memo(
   ({ messages, allEvents }) => {
     const { conversationId } = useOptionalConversationId();
+    const scrollRef = useOptionalScrollContext()?.scrollRef;
     // Get the set of event IDs that should render PlanPreview
     // This ensures only one preview per user message "phase"
     const planPreviewEventIds = usePlanPreviewEvents(allEvents);
@@ -98,67 +98,95 @@ export const Messages: React.FC<MessagesProps> = React.memo(
       />
     );
 
+    const renderRenderedItem = (
+      item: (typeof renderedItems)[number],
+      itemIndex: number,
+    ) => {
+      if (item.kind === "single") {
+        return (
+          <React.Fragment key={`single-${item.event.id}`}>
+            {/* Thoughts for singles are also hoisted as their own
+                "thought" item, so suppress the inline render to avoid
+                duplication. */}
+            {renderEventMessage(item.event, item.index, true)}
+            {maybeRenderModelMessages(item.event.id)}
+          </React.Fragment>
+        );
+      }
+
+      if (item.kind === "thought") {
+        return (
+          <React.Fragment key={`thought-${item.action.id}`}>
+            <ThoughtEventMessage event={item.action} />
+            {maybeRenderModelMessages(item.action.id)}
+          </React.Fragment>
+        );
+      }
+
+      // A group is "finalized" once another rendered item appears after
+      // it, signalling the agent has moved on. While the group is still
+      // the live tail, it keeps showing the latest action title as its
+      // prominent summary.
+      const isFinalized = itemIndex < renderedItems.length - 1;
+      const groupKey = item.events[0]?.id ?? `group-${item.startIndex}`;
+      return (
+        <React.Fragment key={`group-${groupKey}`}>
+          <EventGroup
+            events={item.events}
+            allEvents={allEvents}
+            isFinalized={isFinalized}
+            renderChildren={() =>
+              item.events.map((event, offset) =>
+                renderEventMessage(event, item.startIndex + offset, true),
+              )
+            }
+          />
+          {item.events.map((event) => (
+            <React.Fragment key={`model-${event.id}`}>
+              {maybeRenderModelMessages(event.id)}
+            </React.Fragment>
+          ))}
+        </React.Fragment>
+      );
+    };
+
+    const renderedItemKey = (
+      item: (typeof renderedItems)[number],
+      index: number,
+    ) => {
+      if (item.kind === "single") return `single-${item.event.id}`;
+      if (item.kind === "thought") return `thought-${item.action.id}`;
+      return `group-${item.events[0]?.id ?? `group-${index}`}`;
+    };
+
+    const renderedItemSize = (item: (typeof renderedItems)[number]) => {
+      if (item.kind === "thought") return 120;
+      if (item.kind === "group") return 64;
+      return 180;
+    };
+
     return (
       <>
-        {renderedItems.map((item, itemIndex) => {
-          if (item.kind === "single") {
-            return (
-              <React.Fragment key={`single-${item.event.id}`}>
-                {/* Thoughts for singles are also hoisted as their own
-                    "thought" item, so suppress the inline render to avoid
-                    duplication. */}
-                {renderEventMessage(item.event, item.index, true)}
-                {maybeRenderModelMessages(item.event.id)}
-              </React.Fragment>
-            );
-          }
-
-          if (item.kind === "thought") {
-            return (
-              <React.Fragment key={`thought-${item.action.id}`}>
-                <ThoughtEventMessage event={item.action} />
-                {maybeRenderModelMessages(item.action.id)}
-              </React.Fragment>
-            );
-          }
-
-          // A group is "finalized" once another rendered item appears after
-          // it, signalling the agent has moved on. While the group is still
-          // the live tail, it keeps showing the latest action title as its
-          // prominent summary.
-          const isFinalized = itemIndex < renderedItems.length - 1;
-          const groupKey = item.events[0]?.id ?? `group-${item.startIndex}`;
-          return (
-            <React.Fragment key={`group-${groupKey}`}>
-              <EventGroup
-                events={item.events}
-                allEvents={allEvents}
-                isFinalized={isFinalized}
-              >
-                {item.events.map((event, offset) =>
-                  renderEventMessage(event, item.startIndex + offset, true),
-                )}
-              </EventGroup>
-              {item.events.map((event) => (
-                <React.Fragment key={`model-${event.id}`}>
-                  {maybeRenderModelMessages(event.id)}
-                </React.Fragment>
-              ))}
-            </React.Fragment>
-          );
-        })}
+        {scrollRef ? (
+          <VirtualizedList
+            items={renderedItems}
+            scrollRef={scrollRef}
+            getItemKey={renderedItemKey}
+            estimateSize={renderedItemSize}
+            renderItem={renderRenderedItem}
+          />
+        ) : (
+          renderedItems.map((item, itemIndex) =>
+            renderRenderedItem(item, itemIndex),
+          )
+        )}
         <ConversationConfirmationButtons />
       </>
     );
   },
   (prevProps, nextProps) =>
-    prevProps.messages.length === nextProps.messages.length &&
-    prevProps.allEvents.length === nextProps.allEvents.length &&
-    getLastEventId(prevProps.messages) === getLastEventId(nextProps.messages) &&
-    getLastEventId(prevProps.allEvents) ===
-      getLastEventId(nextProps.allEvents) &&
-    getLastEvent(prevProps.messages) === getLastEvent(nextProps.messages) &&
-    getLastEvent(prevProps.allEvents) === getLastEvent(nextProps.allEvents),
+    prevProps.messages === nextProps.messages &&
+    prevProps.allEvents === nextProps.allEvents,
 );
 
 Messages.displayName = "Messages";

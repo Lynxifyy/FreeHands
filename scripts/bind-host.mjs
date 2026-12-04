@@ -16,7 +16,9 @@ export function isLoopbackBind(host) {
     .trim()
     .replace(/^\[|\]$/g, "")
     .toLowerCase();
-  return STATIC_LOOPBACK_HOSTS.has(normalized) || IPV4_LOOPBACK_RE.test(normalized);
+  return (
+    STATIC_LOOPBACK_HOSTS.has(normalized) || IPV4_LOOPBACK_RE.test(normalized)
+  );
 }
 
 /**

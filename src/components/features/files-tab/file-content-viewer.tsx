@@ -11,6 +11,7 @@ import { MarkdownRenderer } from "#/components/features/markdown/markdown-render
 import { isMarkdownFilePath } from "#/utils/is-markdown-file-path";
 import { COLOR_THEMES } from "#/themes/color-themes";
 import { cn } from "#/utils/utils";
+import { useCodeToolsSettingsStore } from "#/stores/code-tools-settings-store";
 import { HighlightedSourceView } from "./highlighted-source-view";
 import type { ViewMode } from "./view-mode";
 
@@ -71,6 +72,12 @@ function UnpreviewableFallback({ path }: { path: string }) {
  */
 export function FileContentViewer({ path, viewMode }: FileContentViewerProps) {
   const { t } = useTranslation("openhands");
+  const allowScripts = useCodeToolsSettingsStore(
+    (state) => state.previewAllowScripts,
+  );
+  const setPreviewAllowScripts = useCodeToolsSettingsStore(
+    (state) => state.setPreviewAllowScripts,
+  );
   const colorTheme = useColorTheme();
   const isLightTheme = COLOR_THEMES[colorTheme].appearance === "light";
   const query = useWorkspaceFileContent(path);
@@ -169,21 +176,31 @@ export function FileContentViewer({ path, viewMode }: FileContentViewerProps) {
 
   // Text-like content.
   if (mimeType === "text/html" || HTML_LIKE_EXTS.has(getExtension(path))) {
-    // Sandbox the preview iframe: `allow-same-origin` keeps the frame on
-    // the workspace fileserver's origin so relative `<link href="…">`,
-    // `<img src="…">`, etc. continue to resolve, while the absence of
-    // `allow-scripts` means any `<script>` (or `onerror=…`, inline event
-    // handler, …) inside the previewed file is inert. This is exactly
-    // the safe-preview posture we want — users can look at their HTML
-    // without it executing in the canvas's context.
+    // `allow-same-origin` keeps the frame on the workspace fileserver's origin
+    // so relative assets resolve. Scripts stay inert unless the user opts in.
     return (
-      <iframe
-        title={path}
-        src={bustedStaticUrl}
-        sandbox="allow-same-origin"
-        data-testid="file-content-viewer-iframe"
-        className="h-full w-full bg-white"
-      />
+      <div className="relative h-full w-full">
+        <iframe
+          title={path}
+          src={bustedStaticUrl}
+          sandbox={
+            allowScripts
+              ? "allow-same-origin allow-scripts"
+              : "allow-same-origin"
+          }
+          data-testid="file-content-viewer-iframe"
+          className="h-full w-full bg-white"
+        />
+        <label className="absolute right-2 top-2 flex items-center gap-1.5 rounded border border-border bg-surface/90 px-2 py-1 text-xs text-muted shadow-sm">
+          <input
+            type="checkbox"
+            checked={allowScripts}
+            onChange={(event) => setPreviewAllowScripts(event.target.checked)}
+            data-testid="file-content-viewer-allow-scripts"
+          />
+          {t(I18nKey.SETTINGS$CODE_TOOLS_PREVIEW_ALLOW_SCRIPTS)}
+        </label>
+      </div>
     );
   }
 

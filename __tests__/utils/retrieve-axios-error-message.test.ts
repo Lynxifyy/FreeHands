@@ -127,9 +127,7 @@ describe("retrieveAxiosErrorMessage", () => {
     },
     {
       description: "actionable guidance for a Vertex AI Gemini failure",
-      error: new Error(
-        "litellm.NotFoundError: Vertex_ai_betaException - b''",
-      ),
+      error: new Error("litellm.NotFoundError: Vertex_ai_betaException - b''"),
       expected: VERTEX_AI_BETA_ERROR_MESSAGE,
     },
     {

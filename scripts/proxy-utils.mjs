@@ -11,6 +11,17 @@ const BENIGN_SOCKET_ERRORS = new Set([
   "ERR_STREAM_PREMATURE_CLOSE",
 ]);
 
+const FORWARDED_HEADER = /^(?:forwarded|x-forwarded-)/i;
+
+function sanitizeForwardedHeaders(headers, backend) {
+  const sanitized = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!FORWARDED_HEADER.test(name)) sanitized[name] = value;
+  }
+  sanitized.host = `${backend.hostname}:${backend.port}`;
+  return sanitized;
+}
+
 export function matchesPathPrefix(url, prefix) {
   return (
     url === prefix ||
@@ -88,10 +99,7 @@ export function proxyServerInfoRequest(
       port: backend.port,
       path: req.url,
       method: req.method,
-      headers: {
-        ...req.headers,
-        host: `${backend.hostname}:${backend.port}`,
-      },
+      headers: sanitizeForwardedHeaders(req.headers, backend),
     },
     (proxyRes) => {
       const chunks = [];
@@ -106,7 +114,7 @@ export function proxyServerInfoRequest(
         }
         if (!res.headersSent) {
           res.writeHead(502);
-          res.end(`Bad Gateway: ${err.message}`);
+          res.end("Bad Gateway");
         } else {
           res.destroy();
         }
@@ -162,7 +170,7 @@ export function proxyServerInfoRequest(
     }
     if (!res.headersSent) {
       res.writeHead(502);
-      res.end(`Bad Gateway: ${err.message}`);
+      res.end("Bad Gateway");
     } else {
       res.destroy();
     }
@@ -207,7 +215,7 @@ export function rewriteJsonResponse(transform, { limit }) {
       if (!res.headersSent) {
         res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
       }
-      res.end(`Bad Gateway: ${err.message}`);
+      res.end("Bad Gateway");
     });
     const encoding = headers["content-encoding"];
     const isJson = /\bapplication\/json\b/i.test(headers["content-type"] ?? "");
@@ -254,6 +262,68 @@ export function rewriteJsonResponse(transform, { limit }) {
   };
 }
 
+/**
+ * Build an `onResponse` that injects an inline script into an HTML document.
+ * Non-HTML, encoded, HEAD, and oversized bodies stream through unchanged.
+ */
+export function injectHtmlScript(script, { limit = 2 * 1024 * 1024 } = {}) {
+  const tag = `<script>${script}</script>`;
+  return (proxyRes, req, res) => {
+    const status = proxyRes.statusCode ?? 502;
+    const headers = { ...proxyRes.headers };
+    const isHtml = /\btext\/html\b/i.test(headers["content-type"] ?? "");
+    const encoding = headers["content-encoding"];
+    if (
+      !isHtml ||
+      req.method === "HEAD" ||
+      (encoding && encoding !== "identity")
+    ) {
+      res.writeHead(status, headers);
+      proxyRes.pipe(res);
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    let streaming = false;
+    proxyRes.on("error", (err) => {
+      if (!res.headersSent) {
+        res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+      }
+      res.end("Bad Gateway");
+    });
+    proxyRes.on("data", (chunk) => {
+      if (streaming) return;
+      size += chunk.length;
+      if (size <= limit) {
+        chunks.push(chunk);
+        return;
+      }
+      streaming = true;
+      res.writeHead(status, headers);
+      for (const buffered of chunks.splice(0)) res.write(buffered);
+      res.write(chunk);
+      proxyRes.pipe(res);
+    });
+    proxyRes.on("end", () => {
+      if (streaming) return;
+      const body = Buffer.concat(chunks).toString("utf8");
+      const injected = /<head(\s[^>]*)?>/i.test(body)
+        ? body.replace(/<head(\s[^>]*)?>/i, (head) => `${head}${tag}`)
+        : `${tag}${body}`;
+      const output = Buffer.from(injected, "utf8");
+      delete headers["transfer-encoding"];
+      delete headers["content-encoding"];
+      headers["content-length"] = String(output.length);
+      res.writeHead(status, headers);
+      res.end(output);
+    });
+  };
+}
+
+export function serializeInlineScriptValue(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 function once(fn) {
   let called = false;
   return (...args) => {
@@ -282,11 +352,66 @@ function writeProxyError(res, message, errorBody) {
 }
 
 /**
+ * Aggregate readiness for the static server, agent-server and automation
+ * backend. A service that is not routed is reported as `not-configured`
+ * rather than failing the whole check.
+ */
+export async function probeHealthz(
+  route,
+  { fetchImpl = globalThis.fetch, timeoutMs = 2_000 } = {},
+) {
+  async function probe(path) {
+    const backend = route(path);
+    if (!backend) return { ok: null, status: "not-configured" };
+    try {
+      const response = await fetchImpl(new URL(path, backend), {
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      return { ok: response.ok, status: response.status };
+    } catch (error) {
+      return {
+        ok: false,
+        status: "unreachable",
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  const [agentServer, automation] = await Promise.all([
+    probe("/health"),
+    probe("/api/automation/health"),
+  ]);
+  const services = {
+    static: { ok: true, status: "serving" },
+    agentServer,
+    automation,
+  };
+  const ok = Object.values(services).every(
+    (service) => service.ok === true || service.ok === null,
+  );
+  return { ok, services };
+}
+
+export function writeHealthzResponse(res, health) {
+  const payload = JSON.stringify({
+    status: health.ok ? "ok" : "degraded",
+    ...health,
+  });
+  res.writeHead(health.ok ? 200 : 503, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(payload),
+    "Cache-Control": "no-store",
+  });
+  res.end(payload);
+}
+
+/**
  * @param {object} [options]
  * @param {string} [options.label] Prefix for log lines and metrics
  * @param {number} [options.timeout] Client socket idle timeout in ms; 0 = none
  * @param {number} [options.proxyTimeout] Upstream response timeout in ms; 0 = none
  * @param {boolean} [options.xfwd] Add X-Forwarded-* headers upstream
+ * @param {boolean} [options.changeOrigin] Rewrite the upstream Host header
  * @param {(message: string) => { contentType: string, body: string }} [options.errorBody]
  *   The 502 written when the upstream fails before a response started
  * @param {(proxySocket: import("node:net").Socket) => void} [options.onProxySocket]
@@ -297,12 +422,13 @@ export function createProxyHandlers({
   timeout = DEFAULT_PROXY_TIMEOUT_MS,
   proxyTimeout = DEFAULT_PROXY_TIMEOUT_MS,
   xfwd = true,
+  changeOrigin = true,
   errorBody = textErrorBody,
   onProxySocket,
 } = {}) {
   const proxy = createProxyServer({
     ws: true,
-    changeOrigin: true,
+    changeOrigin,
     xfwd,
     timeout,
     proxyTimeout,

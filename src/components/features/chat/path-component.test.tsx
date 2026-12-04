@@ -1,7 +1,6 @@
 /* eslint-disable i18next/no-literal-string -- test fixtures use literal path strings */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import EventLogger from "#/utils/event-logger";
 import {
   PathComponent,
   PathInteractiveContext,
@@ -159,25 +158,12 @@ describe("PathComponent", () => {
     );
   });
 
-  it("falls back to the original path and logs decoding errors", () => {
-    const createElement = document.createElement.bind(document);
-    vi.spyOn(document, "createElement").mockImplementation(
-      (tagName, options) => {
-        if (tagName === "textarea") {
-          throw new Error("decode failed");
-        }
-        return createElement(tagName, options);
-      },
-    );
-    const errorSpy = vi
-      .spyOn(EventLogger, "error")
-      .mockImplementation(() => {});
+  it("decodes entities without parsing the path as DOM markup", () => {
+    const createElement = vi.spyOn(document, "createElement");
 
-    render(<PathComponent>/workspace/readme.md</PathComponent>);
+    render(<PathComponent>{"a&amp;b/file.md"}</PathComponent>);
 
-    expect(screen.getByText("/workspace/readme.md")).not.toHaveAttribute(
-      "title",
-    );
-    expect(errorSpy).toHaveBeenCalledWith("Error: decode failed");
+    expect(screen.getByText("file.md")).toHaveAttribute("title", "a&b/file.md");
+    expect(createElement).not.toHaveBeenCalledWith("textarea");
   });
 });

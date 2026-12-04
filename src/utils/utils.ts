@@ -341,7 +341,7 @@ export const constructBranchUrl = (
 // Git Action Prompts
 
 const GIT_COMMIT_PROMPT =
-  "Please review the current changes and create a git commit with a concise, descriptive message. Commit with the repository's configured git identity; do not override git user.name or user.email.";
+  "Please review the current changes and create a git commit with a concise, descriptive message. Commit with the repository's configured git identity; do not override git user.name or user.email. Do not add a Co-authored-by trailer unless I explicitly ask for one. For a multi-line message, write it to a temporary file and use `git commit -F <file>`.";
 
 export const getGitCommitPrompt = (): string => GIT_COMMIT_PROMPT;
 

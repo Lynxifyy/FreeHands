@@ -57,6 +57,37 @@ TEST_F(LiteRTEngineTest, BecomesReadyAfterLoadingAModel) {
   EXPECT_EQ(8, engine_->model()->d_model);
 }
 
+TEST_F(LiteRTEngineTest, RejectsAModelThatExceedsTheMemoryBudget) {
+  std::vector<uint8_t> bytes;
+  testing::buildModel(FixtureConfig{}, &bytes);
+  LiteRTEngine::Config config;
+  config.pool_bytes = 1024;
+  config.memory_budget_bytes = 1024;
+  reconfigure(config);
+
+  std::string error;
+  EXPECT_FALSE(engine_->loadModelFromBuffer(bytes.data(), bytes.size(), &error));
+  EXPECT_NE(std::string::npos, error.find("memory budget"));
+}
+
+TEST_F(LiteRTEngineTest, CapsKvPagesToTheMemoryBudget) {
+  ASSERT_TRUE(loadFixture(FixtureConfig{}));
+  const size_t weights = engine_->model()->weightBytes();
+  const size_t dim = static_cast<size_t>(engine_->model()->d_model);
+  const size_t layers = static_cast<size_t>(engine_->model()->n_layers);
+  const size_t bytes_per_page =
+      KVCache::kPageSize * dim * 2 * sizeof(float) * layers;
+  const size_t pool = 4096;
+
+  LiteRTEngine::Config config;
+  config.pool_bytes = pool;
+  config.memory_budget_bytes = weights + pool + bytes_per_page;
+  reconfigure(config);
+
+  ASSERT_TRUE(loadFixture(FixtureConfig{}));
+  EXPECT_EQ(1u, engine_->kvPagesPerLayer());
+}
+
 TEST_F(LiteRTEngineTest, LoadsFromABuffer) {
   std::vector<uint8_t> bytes;
   testing::buildModel(FixtureConfig{}, &bytes);

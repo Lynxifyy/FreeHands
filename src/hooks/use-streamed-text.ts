@@ -41,6 +41,22 @@ const setRevealing = (id: symbol, isRevealing: boolean) =>
 export const useIsRevealingStreamedText = () =>
   useRevealingStore((state) => state.ids.size > 0);
 
+export const isStreamedTextRevealing = () =>
+  useRevealingStore.getState().ids.size > 0;
+
+/**
+ * Subscribe to reveal start/stop without re-rendering the subscriber. Used by
+ * the scroll follower, which only needs to know whether to run its RAF loop.
+ */
+export const subscribeToStreamedTextRevealing = (
+  listener: (isRevealing: boolean) => void,
+): (() => void) =>
+  useRevealingStore.subscribe((state, previous) => {
+    const wasRevealing = previous.ids.size > 0;
+    const isRevealing = state.ids.size > 0;
+    if (wasRevealing !== isRevealing) listener(isRevealing);
+  });
+
 /**
  * Reveal `target` on a clock rather than at the granularity the network
  * happened to deliver it (#15493).
@@ -62,7 +78,6 @@ export function useStreamedText(target: string): string {
   React.useEffect(() => {
     const commit = (next: string) => {
       revealedRef.current = next;
-      positionRef.current = next.length;
       setRevealed(next);
     };
 
@@ -70,6 +85,7 @@ export function useStreamedText(target: string): string {
       !target.startsWith(revealedRef.current) ||
       typeof requestAnimationFrame !== "function"
     ) {
+      positionRef.current = target.length;
       commit(target);
       return undefined;
     }
@@ -86,13 +102,22 @@ export function useStreamedText(target: string): string {
       const backlog = target.length - positionRef.current;
       const step = Math.max(PACE, backlog / MAX_LAG_MS) * elapsed;
       const position = Math.min(target.length, positionRef.current + step);
-      const nextLength = Math.floor(position);
-      if (nextLength !== revealedRef.current.length) {
-        commit(target.slice(0, nextLength));
-      }
+      let nextLength = Math.floor(position);
       positionRef.current = position;
 
-      if (nextLength < target.length) {
+      // Cut at a word boundary so a word does not visibly split across ticks.
+      const finished = nextLength >= target.length;
+      if (nextLength !== revealedRef.current.length) {
+        if (!finished) {
+          const boundary = target.indexOf(" ", nextLength);
+          if (boundary !== -1 && boundary - nextLength <= 12) {
+            nextLength = boundary + 1;
+          }
+        }
+        commit(target.slice(0, nextLength));
+      }
+
+      if (!finished) {
         frameRef.current = requestAnimationFrame(tick);
       } else {
         setRevealing(revealId, false);

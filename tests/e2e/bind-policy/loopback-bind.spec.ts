@@ -134,12 +134,17 @@ test("live ingress is loopback-only when the stack is already up", async ({
   const ingressUrl = process.env.OH_INGRESS_URL ?? "http://127.0.0.1:8000/";
   let reachable = false;
   try {
-    const response = await fetch(ingressUrl, { signal: AbortSignal.timeout(3000) });
+    const response = await fetch(ingressUrl, {
+      signal: AbortSignal.timeout(3000),
+    });
     reachable = response.ok;
   } catch {
     reachable = false;
   }
-  test.skip(!reachable, `Start the stack first: node scripts/dev-with-automation.mjs --port 8000`);
+  test.skip(
+    !reachable,
+    `Start the stack first: node scripts/dev-with-automation.mjs --port 8000`,
+  );
 
   const loopbackOpen = await canConnect("127.0.0.1", 8000);
   expect(loopbackOpen).toBe(true);
@@ -151,7 +156,9 @@ test("live ingress is loopback-only when the stack is already up", async ({
   }
 
   await page.goto(ingressUrl, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Choose your agent" })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: "Choose your agent" }),
+  ).toBeVisible({
     timeout: 30_000,
   });
   mkdirSync(ASSET_DIR, { recursive: true });

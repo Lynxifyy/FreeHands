@@ -5,6 +5,8 @@ import {
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { PLUGINS_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { SEEDED_DEFAULT_BACKEND_ID } from "#/api/backend-registry/default-backend";
 import React from "react";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
@@ -88,15 +90,32 @@ vi.mock("#/api/plugins-management-service", () => ({
   },
 }));
 
-const wrapper = ({ children }: { children: React.ReactNode }) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return React.createElement(QueryClientProvider, { client }, children);
+let testQueryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+});
+
+const wrapper = ({ children }: { children: React.ReactNode }) =>
+  React.createElement(
+    QueryClientProvider,
+    { client: testQueryClient },
+    children,
+  );
+
+const seedInstalledPlugins = (plugins: unknown[]) => {
+  testQueryClient.setQueryData(
+    [...PLUGINS_QUERY_KEYS.installed, SEEDED_DEFAULT_BACKEND_ID, null],
+    plugins,
+  );
 };
 
 describe("useCreateConversation persists selected repository metadata", () => {
   beforeEach(() => {
+    testQueryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
     window.localStorage.clear();
     mockUseLlmProfiles.mockReset();
     // Default: no active profile, so metadata is written only for repo/
@@ -221,7 +240,7 @@ describe("useCreateConversation persists selected repository metadata", () => {
 
   it("records the enabled installed plugins (excluding disabled ones) so the in-conversation plugins view can show them", async () => {
     // Arrange: one enabled and one disabled plugin are installed locally.
-    mockListInstalledPlugins.mockResolvedValue([
+    const installedPlugins = [
       {
         name: "city-weather",
         version: "1.0.0",
@@ -244,7 +263,9 @@ describe("useCreateConversation persists selected repository metadata", () => {
         installed_at: "2026-05-05T00:00:00Z",
         install_path: "/plugins/stocks",
       },
-    ]);
+    ];
+    mockListInstalledPlugins.mockResolvedValue(installedPlugins);
+    seedInstalledPlugins(installedPlugins);
 
     const { result } = renderHook(() => useCreateConversation(), { wrapper });
 
@@ -266,7 +287,7 @@ describe("useCreateConversation persists selected repository metadata", () => {
 
   it("does not duplicate a plugin that is both explicitly attached and enabled-installed", async () => {
     // Arrange: the same plugin is passed explicitly and is enabled-installed.
-    mockListInstalledPlugins.mockResolvedValue([
+    const installedPlugins = [
       {
         name: "city-weather",
         version: "1.0.0",
@@ -278,7 +299,9 @@ describe("useCreateConversation persists selected repository metadata", () => {
         installed_at: "2026-05-05T00:00:00Z",
         install_path: "/plugins/city-weather",
       },
-    ]);
+    ];
+    mockListInstalledPlugins.mockResolvedValue(installedPlugins);
+    seedInstalledPlugins(installedPlugins);
 
     const { result } = renderHook(() => useCreateConversation(), { wrapper });
 

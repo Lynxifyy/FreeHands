@@ -155,7 +155,9 @@ export async function resolveConversationLaunch({
   let profileAllowsAgentSettings = true;
   if (prefersAgentSettings && profile) {
     try {
-      const detail = await queryClient.fetchQuery({
+      // Profile details rarely change; reuse a five-minute-old cache entry
+      // instead of forcing a blocking GET on every conversation launch.
+      const detail = await queryClient.ensureQueryData({
         queryKey: AGENT_PROFILES_QUERY_KEYS.detail(
           backendId,
           orgId,
@@ -163,6 +165,7 @@ export async function resolveConversationLaunch({
         ),
         queryFn: () => AgentProfilesService.getProfile(profile.name),
         ...AGENT_PROFILES_RETRY_OPTIONS,
+        staleTime: 5 * 60_000,
         meta: { disableToast: true },
       });
       const secretRefs = (detail.profile as { secret_refs?: unknown })

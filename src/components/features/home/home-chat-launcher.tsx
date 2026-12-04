@@ -234,8 +234,10 @@ export function HomeChatLauncher() {
         if (isComplexMode) {
           const applied = await applyMode("complex");
           if (!applied.ok) {
+            // `applyMode` already surfaced the specific reason (OpenCode
+            // missing, missing credentials, or the server's own message).
+            // A second generic toast only hid that diagnosis.
             toast.dismiss(toastId);
-            displayErrorToast(t(I18nKey.ERROR$GENERIC));
             return;
           }
           if (applied.agentProfileId) {

@@ -1023,7 +1023,6 @@ export function AgentSettingsScreen({
               }))}
               selected={standardToolNames ?? []}
               isDisabled
-              onToggle={() => {}}
             />
           ) : (
             <ProfileScopeList

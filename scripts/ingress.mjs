@@ -30,10 +30,12 @@ import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
   createProxyHandlers,
   createRouter,
+  injectHtmlScript,
   isBenignSocketError,
   isServerInfoRequest,
   matchesPathPrefix,
   proxyServerInfoRequest,
+  serializeInlineScriptValue,
 } from "./proxy-utils.mjs";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -49,6 +51,7 @@ function parseArgs() {
     defaultBackend: null,
     noReferrerPrefixes: [],
     runtimeServicesInfo: null,
+    vscodeBasePath: null,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -62,11 +65,26 @@ function parseArgs() {
         config.host = args[++i];
         break;
       case "-r":
-      case "--route":
-        // Format: "/path=http://host:port"
-        const [path, url] = args[++i].split("=");
+      case "--route": {
+        // Format: "/path=http://host:port". Split on the first "=" only so a
+        // URL carrying its own query string is not truncated.
+        const value = args[++i] ?? "";
+        const separator = value.indexOf("=");
+        if (separator <= 0) {
+          throw new Error(
+            `--route must be "/path=http://host:port": ${value || "(empty)"}`,
+          );
+        }
+        const path = value.slice(0, separator);
+        const url = value.slice(separator + 1);
+        if (!path.startsWith("/") || !url) {
+          throw new Error(
+            `--route must be "/path=http://host:port": ${value}`,
+          );
+        }
         config.routes[path] = url;
         break;
+      }
       case "-d":
       case "--default":
         config.defaultBackend = args[++i];
@@ -84,6 +102,16 @@ function parseArgs() {
       case "--runtime-services-info":
         config.runtimeServicesInfo = args[++i] || null;
         break;
+      case "--vscode-base-path": {
+        const prefix = args[++i];
+        if (!prefix || !prefix.startsWith("/")) {
+          throw new Error(
+            `--vscode-base-path value must start with '/': ${prefix ?? "(empty)"}`,
+          );
+        }
+        config.vscodeBasePath = prefix.replace(/\/+$/, "") || "/";
+        break;
+      }
       case "-h":
       case "--help":
         showHelp();
@@ -112,6 +140,8 @@ OPTIONS:
                               responses under <p>. For upstreams whose URL
                               carries a credential in the query string.
   --runtime-services-info     Runtime services JSON for /server_info
+  --vscode-base-path <path>   Inject window.__AGENT_CANVAS_VSCODE_BASE_PATH__
+                              into HTML responses from the default backend
   -h, --help                  Show this help
 
 ENVIRONMENT VARIABLES:
@@ -121,6 +151,7 @@ ENVIRONMENT VARIABLES:
   INGRESS_DEFAULT             Default backend URL
   INGRESS_RUNTIME_SERVICES_INFO
                               Runtime services JSON for /server_info
+  INGRESS_VSCODE_BASE_PATH    Same as --vscode-base-path
 
 EXAMPLES:
   # Basic setup with agent server and automation
@@ -164,6 +195,8 @@ function buildConfig(args, env = process.env) {
     noReferrerPrefixes: args.noReferrerPrefixes ?? [],
     runtimeServicesInfo:
       args.runtimeServicesInfo || env.INGRESS_RUNTIME_SERVICES_INFO || null,
+    vscodeBasePath:
+      args.vscodeBasePath || env.INGRESS_VSCODE_BASE_PATH || null,
   };
 }
 
@@ -181,10 +214,19 @@ export function startIngress(config) {
   const marsWeb = mountMarsWebBridge({ host: config.host });
 
   const noReferrerPrefixes = config.noReferrerPrefixes ?? [];
+  const htmlInjection = config.vscodeBasePath
+    ? injectHtmlScript(
+        `window.__AGENT_CANVAS_VSCODE_BASE_PATH__=${serializeInlineScriptValue(config.vscodeBasePath)};`,
+      )
+    : null;
 
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const url = req.url ?? "/";
     if (marsWeb?.handleHttp(req, res)) return;
+    if (new URL(url, "http://localhost").pathname === "/healthz") {
+      writeHealthzResponse(res, await probeHealthz(route));
+      return;
+    }
     const backend = route(url);
 
     if (!backend) {
@@ -209,7 +251,12 @@ export function startIngress(config) {
       return;
     }
 
-    proxy.proxyHttp(req, res, backend);
+    proxy.proxyHttp(
+      req,
+      res,
+      backend,
+      htmlInjection ? { onResponse: htmlInjection } : undefined,
+    );
   });
 
   // Handle WebSocket upgrades

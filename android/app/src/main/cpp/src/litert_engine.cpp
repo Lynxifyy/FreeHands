@@ -66,11 +66,35 @@ LiteRTEngine::LiteRTEngine(Config config)
 
 LiteRTEngine::~LiteRTEngine() = default;
 
-bool LiteRTEngine::adoptModel(std::unique_ptr<Model> model) {
+bool LiteRTEngine::adoptModel(std::unique_ptr<Model> model, std::string* error) {
   std::lock_guard<std::mutex> guard(mutex_);
+  const size_t layers = static_cast<size_t>(model->n_layers);
+  const size_t dim = static_cast<size_t>(model->d_model);
+  const size_t weights = model->weightBytes();
+  size_t pages = config_.kv_pages_per_layer;
+
+  if (config_.memory_budget_bytes > 0) {
+    if (weights + config_.pool_bytes > config_.memory_budget_bytes) {
+      if (error != nullptr) {
+        *error = "model weights exceed the on-device memory budget";
+      }
+      return false;
+    }
+    // One KV page holds kPageSize tokens of keys and values for every layer.
+    // Leave headroom for vector capacity growth and allocator metadata.
+    const size_t bytes_per_page =
+        KVCache::kPageSize * dim * 2 * sizeof(float) * layers;
+    const size_t remaining =
+        config_.memory_budget_bytes - weights - config_.pool_bytes;
+    if (bytes_per_page > 0) {
+      const size_t affordable = (remaining * 4 / 5) / bytes_per_page;
+      pages = std::min(pages, std::max<size_t>(1, affordable));
+    }
+  }
+
   model_ = std::move(model);
   tokenizer_ = Tokenizer::fromPieces(model_->vocabulary);
-  cache_ = KVCache(static_cast<size_t>(model_->n_layers), config_.kv_pages_per_layer);
+  cache_ = KVCache(layers, pages);
   pool_.reset();
   {
     std::lock_guard<std::mutex> text_guard(text_mutex_);
@@ -85,7 +109,7 @@ bool LiteRTEngine::loadModel(const std::string& path, std::string* error) {
   if (!ModelLoader::load(path, model.get(), error)) {
     return false;
   }
-  return adoptModel(std::move(model));
+  return adoptModel(std::move(model), error);
 }
 
 bool LiteRTEngine::loadModelFromBuffer(const uint8_t* data, size_t length, std::string* error) {
@@ -93,7 +117,7 @@ bool LiteRTEngine::loadModelFromBuffer(const uint8_t* data, size_t length, std::
   if (!ModelLoader::loadFromBuffer(data, length, model.get(), error)) {
     return false;
   }
-  return adoptModel(std::move(model));
+  return adoptModel(std::move(model), error);
 }
 
 void LiteRTEngine::setBackend(const KernelBackend* backend) {

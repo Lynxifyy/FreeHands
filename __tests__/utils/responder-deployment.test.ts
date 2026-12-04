@@ -50,7 +50,7 @@ describe("isResponderAutomation", () => {
 });
 
 describe("resolveResponderDeploymentOption", () => {
-  it("resolves each supported target to its action and rejects unsupported targets", () => {
+  it("resolves each supported target to its action", () => {
     expect(resolveResponderDeploymentOption("local").action).toEqual({
       kind: "launch-local",
     });
@@ -61,6 +61,13 @@ describe("resolveResponderDeploymentOption", () => {
     expect(OPENHANDS_CLOUD_INTEGRATIONS_URL).toBe(
       "https://app.all-hands.dev/settings/integrations",
     );
-    expect(() => resolveResponderDeploymentOption("user-cloud")).toThrow();
+    expect(
+      resolveResponderDeploymentOption("user-cloud", {
+        userCloudHost: "https://cloud.example/",
+      }).action,
+    ).toEqual({
+      kind: "open-url",
+      url: "https://cloud.example/settings/integrations",
+    });
   });
 });

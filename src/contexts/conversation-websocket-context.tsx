@@ -236,6 +236,7 @@ export function ConversationWebSocketProvider({
   // Don't show errors until after first successful connection
   const hasConnectedRefMain = React.useRef(false);
   const hasConnectedRefPlanning = React.useRef(false);
+  const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
 
   const queryClient = useQueryClient();
   const addEvent = useEventStore((state) => state.addEvent);
@@ -298,6 +299,16 @@ export function ConversationWebSocketProvider({
 
   // Track planning-agent received events (still WS-driven).
   const receivedEventCountRefPlanning = useRef(0);
+
+  // `handlePlanningMessage` must keep a stable identity or every planning
+  // history update rebuilds `planningWebsocketOptions`. Read the volatile
+  // values through refs instead of listing them as dependencies.
+  const isLoadingHistoryPlanningRef = useRef(isLoadingHistoryPlanning);
+  isLoadingHistoryPlanningRef.current = isLoadingHistoryPlanning;
+  const expectedEventCountPlanningRef = useRef(expectedEventCountPlanning);
+  expectedEventCountPlanningRef.current = expectedEventCountPlanning;
+  const subConversationsRef = useRef(subConversations);
+  subConversationsRef.current = subConversations;
 
   // Track the latest PlanningFileEditorObservation for Plan.md during history replay
   const latestPlanningFileEventRef = useRef<{
@@ -566,20 +577,6 @@ export function ConversationWebSocketProvider({
     // Default to closed if states don't match expected patterns
     return "CLOSED";
   }, [mainConnectionState, planningConnectionState, planningAgentWsUrl]);
-
-  useEffect(() => {
-    if (
-      expectedEventCountPlanning !== null &&
-      receivedEventCountRefPlanning.current >= expectedEventCountPlanning &&
-      isLoadingHistoryPlanning
-    ) {
-      setIsLoadingHistoryPlanning(false);
-    }
-  }, [
-    expectedEventCountPlanning,
-    isLoadingHistoryPlanning,
-    receivedEventCountRefPlanning,
-  ]);
 
   // Call API once after history loading completes if we tracked any PlanningFileEditorObservation events
   useEffect(() => {
@@ -942,12 +939,13 @@ export function ConversationWebSocketProvider({
 
         // Track received events for history loading. Only events count:
         // progress frames are not part of the replayed log.
-        if (isLoadingHistoryPlanning) {
+        if (isLoadingHistoryPlanningRef.current) {
           receivedEventCountRefPlanning.current += 1;
 
           if (
-            expectedEventCountPlanning !== null &&
-            receivedEventCountRefPlanning.current >= expectedEventCountPlanning
+            expectedEventCountPlanningRef.current !== null &&
+            receivedEventCountRefPlanning.current >=
+              expectedEventCountPlanningRef.current
           ) {
             setIsLoadingHistoryPlanning(false);
           }
@@ -1075,11 +1073,12 @@ export function ConversationWebSocketProvider({
           if (isPlanningFileEditorObservationEvent(event)) {
             const { path } = event.observation;
             if (isPlanFilePath(path)) {
-              const planningAgentConversation = subConversations?.[0];
+              const planningAgentConversation =
+                subConversationsRef.current?.[0];
               const planningConversationId = planningAgentConversation?.id;
 
               if (planningConversationId && path) {
-                if (isLoadingHistoryPlanning) {
+                if (isLoadingHistoryPlanningRef.current) {
                   latestPlanningFileEventRef.current = {
                     path,
                     conversationId: planningConversationId,
@@ -1113,12 +1112,9 @@ export function ConversationWebSocketProvider({
     },
     [
       addEvent,
-      isLoadingHistoryPlanning,
-      expectedEventCountPlanning,
       setErrorMessage,
       consumeMatchingPendingMessage,
       queryClient,
-      subConversations,
       planningConversationId,
       conversationId,
       setExecutionStatus,
@@ -1148,6 +1144,7 @@ export function ConversationWebSocketProvider({
       onOpen: () => {
         setMainConnectionState("OPEN");
         hasConnectedRefMain.current = true; // Mark that we've successfully connected
+        setHasConnectedOnce(true);
         clearConnectionError(); // Clear a previous connection error; keep sticky conversation errors
         // Progress frames are never replayed, so any slot left open across the
         // gap can never be retired. Discard and wait: the durable message is
@@ -1219,8 +1216,9 @@ export function ConversationWebSocketProvider({
             );
             setExpectedEventCountPlanning(count);
 
-            // If no events expected, mark as loaded immediately
-            if (count === 0) {
+            // Events may have arrived before the count resolved; finish now if
+            // the replay has already caught up, and immediately when empty.
+            if (count === 0 || receivedEventCountRefPlanning.current >= count) {
               setIsLoadingHistoryPlanning(false);
             }
           } catch (error) {
@@ -1263,6 +1261,7 @@ export function ConversationWebSocketProvider({
     reconnect: reconnectMain,
     disconnect: disconnectMain,
     getReadyState: getMainReadyState,
+    isReconnecting: isMainReconnecting,
   } = useWebSocket(websocketUrl || "", mainWebsocketOptions);
 
   const {
@@ -1270,6 +1269,7 @@ export function ConversationWebSocketProvider({
     reconnect: reconnectPlanning,
     disconnect: disconnectPlanning,
     getReadyState: getPlanningReadyState,
+    isReconnecting: isPlanningReconnecting,
   } = useWebSocket(planningAgentWsUrl || "", planningWebsocketOptions);
 
   // Messages submitted on a cloud backend while the target conversation has
@@ -1589,23 +1589,34 @@ export function ConversationWebSocketProvider({
     }
   }, [planningAgentSocket, planningAgentWsUrl]);
 
+  // During auto-reconnect backoff the socket is CLOSED between attempts, but
+  // the UI should say "Reconnecting", not "Disconnected".
+  const effectiveMainConnectionState: WebSocketConnectionState =
+    mainConnectionState === "CLOSED" && isMainReconnecting
+      ? "CONNECTING"
+      : mainConnectionState;
+  const effectiveConnectionState: WebSocketConnectionState =
+    connectionState === "CLOSED" &&
+    (isMainReconnecting || isPlanningReconnecting)
+      ? "CONNECTING"
+      : connectionState;
+
   const contextValue = useMemo(
     () => ({
-      connectionState,
-      mainConnectionState,
+      connectionState: effectiveConnectionState,
+      mainConnectionState: effectiveMainConnectionState,
       sendMessage,
       isLoadingHistory,
       reconnect,
-      hasConnectedOnce:
-        hasConnectedRefMain.current || hasConnectedRefPlanning.current,
+      hasConnectedOnce,
     }),
     [
-      connectionState,
-      mainConnectionState,
-      planningConnectionState,
+      effectiveConnectionState,
+      effectiveMainConnectionState,
       sendMessage,
       isLoadingHistory,
       reconnect,
+      hasConnectedOnce,
     ],
   );
 

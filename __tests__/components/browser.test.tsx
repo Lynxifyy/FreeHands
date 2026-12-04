@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { screen, render } from "@testing-library/react";
+import { screen, render, fireEvent } from "@testing-library/react";
 import React from "react";
 
 // Mock modules before importing the component
@@ -50,7 +50,7 @@ describe("Browser", () => {
 
     expect(screen.getByText("BROWSER$NO_PAGE_LOADED")).toBeInTheDocument();
     expect(screen.getByTestId("browser-chrome-bar")).toBeInTheDocument();
-    expect(screen.getByTestId("browser-chrome-url")).toHaveTextContent(
+    expect(screen.getByTestId("browser-chrome-url-input")).toHaveValue(
       "https://example.com",
     );
   });
@@ -64,12 +64,13 @@ describe("Browser", () => {
     render(<BrowserPanel />);
 
     expect(screen.getByTestId("browser-chrome-bar")).toHaveClass("min-h-8.5");
-    expect(screen.getByTestId("browser-chrome-url")).toHaveTextContent(
+    expect(screen.getByTestId("browser-chrome-url-input")).toHaveAttribute(
+      "placeholder",
       "BROWSER$URL_PLACEHOLDER",
     );
-    expect(
-      screen.queryByRole("button", { name: "BUTTON$BACK" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "BUTTON$BACK" })).toBeDisabled();
+    expect(screen.getByTestId("browser-chrome-forward")).toBeDisabled();
+    expect(screen.getByTestId("browser-chrome-reload")).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "BUTTON$OPEN_IN_NEW_TAB" }),
     ).toBeDisabled();
@@ -84,10 +85,48 @@ describe("Browser", () => {
 
     render(<BrowserPanel />);
 
-    expect(screen.getByTestId("browser-chrome-url")).toHaveTextContent(
+    expect(screen.getByTestId("browser-chrome-url-input")).toHaveValue(
       "https://example.com",
     );
     expect(screen.getByAltText("BROWSER$SCREENSHOT_ALT")).toBeInTheDocument();
+  });
+
+  it("navigates the observed screenshot history with back and forward", () => {
+    useBrowserStore.getState().setUrl("https://one.example");
+    useBrowserStore.getState().setScreenshotSrc("data:image/png;base64,ONE");
+    useBrowserStore.getState().setScreenshotSrc("data:image/png;base64,TWO");
+    useBrowserStore.getState().setUrl("https://two.example");
+
+    render(<BrowserPanel />);
+
+    expect(screen.getByRole("button", { name: "BUTTON$BACK" })).toBeEnabled();
+    expect(screen.getByTestId("browser-chrome-forward")).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "BUTTON$BACK" }));
+
+    expect(screen.getByTestId("browser-chrome-url-input")).toHaveValue(
+      "https://one.example",
+    );
+    expect(screen.getByTestId("browser-chrome-forward")).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId("browser-chrome-forward"));
+    expect(screen.getByTestId("browser-chrome-url-input")).toHaveValue(
+      "https://two.example",
+    );
+  });
+
+  it("updates the address bar from the URL input", () => {
+    useBrowserStore.getState().setUrl("https://example.com");
+    useBrowserStore.getState().setScreenshotSrc("data:image/png;base64,PAGE");
+
+    render(<BrowserPanel />);
+
+    const input = screen.getByTestId("browser-chrome-url-input");
+    fireEvent.change(input, { target: { value: "example.org" } });
+    fireEvent.submit(input);
+
+    expect(input).toHaveValue("https://example.org");
+    expect(useBrowserStore.getState().url).toBe("https://example.org");
   });
 
   it("does not clear a preloaded screenshot when the browser tab first mounts", () => {
@@ -103,6 +142,8 @@ describe("Browser", () => {
 
     expect(useBrowserStore.getState().screenshotSrc).toBe(screenshotSrc);
     expect(screen.getByAltText("BROWSER$SCREENSHOT_ALT")).toBeInTheDocument();
-    expect(screen.queryByText("BROWSER$NO_PAGE_LOADED")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("BROWSER$NO_PAGE_LOADED"),
+    ).not.toBeInTheDocument();
   });
 });

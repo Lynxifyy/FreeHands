@@ -228,39 +228,42 @@ export const useOptimisticUserMessageStore = create<OptimisticUserMessageStore>(
     },
 
     consumeMatchingPendingMessage: (conversationId, content, event) => {
-      let consumed: PendingUserMessage | null = null;
+      const state = get();
       const confirmationId = `${conversationId}:${event.id}`;
+      if (state.confirmedEventIds.has(confirmationId)) return null;
+
+      // Browser clocks cannot establish ordering against server event history.
       const confirmedAt = parseDateAsUTC(event.timestamp).getTime();
-      set((state) => {
-        if (state.confirmedEventIds.has(confirmationId)) return state;
-        // Browser clocks cannot establish ordering against server event history.
-        const matches = (message: PendingUserMessage) =>
-          matchesPendingConversationId(
-            conversationId,
-            message.conversationId,
-          ) &&
-          (message.afterTimestamp === undefined ||
-            confirmedAt > message.afterTimestamp) &&
-          message.content.trim() === content.trim();
-        let target = state.pendingMessages.findIndex(
-          (message) => message.status === "sending" && matches(message),
-        );
-        if (target === -1) target = state.pendingMessages.findIndex(matches);
-        if (target === -1) return state;
-        consumed = state.pendingMessages[target];
-        return {
-          pendingMessages: state.pendingMessages.filter(
-            (_, index) => index !== target,
-          ),
-          confirmedEventIds: new Set([
-            ...state.confirmedEventIds,
-            confirmationId,
-          ]),
-        };
+      const matches = (message: PendingUserMessage) =>
+        matchesPendingConversationId(conversationId, message.conversationId) &&
+        (message.afterTimestamp === undefined ||
+          confirmedAt > message.afterTimestamp) &&
+        message.content.trim() === content.trim();
+      let target = state.pendingMessages.findIndex(
+        (message) => message.status === "sending" && matches(message),
+      );
+      if (target === -1) target = state.pendingMessages.findIndex(matches);
+      if (target === -1) return null;
+
+      const consumed = state.pendingMessages[target];
+      // Keep only confirmations for the conversation being viewed; otherwise
+      // the set grows for the lifetime of the tab.
+      const conversationPrefix = `${conversationId}:`;
+      const confirmedEventIds = new Set(
+        [...state.confirmedEventIds].filter((id) =>
+          id.startsWith(conversationPrefix),
+        ),
+      );
+      confirmedEventIds.add(confirmationId);
+
+      set({
+        pendingMessages: state.pendingMessages.filter(
+          (_, index) => index !== target,
+        ),
+        confirmedEventIds,
       });
-      const matched = consumed as PendingUserMessage | null;
-      if (matched) clearPendingTimeout(matched.id);
-      return matched;
+      clearPendingTimeout(consumed.id);
+      return consumed;
     },
 
     clearPendingMessages: () => {

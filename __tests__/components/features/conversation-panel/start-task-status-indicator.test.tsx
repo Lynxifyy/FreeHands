@@ -12,7 +12,9 @@ describe("StartTaskStatusIndicator", () => {
   });
 
   it("settles READY and ERROR into static colours", () => {
-    const { rerender } = render(<StartTaskStatusIndicator taskStatus="READY" />);
+    const { rerender } = render(
+      <StartTaskStatusIndicator taskStatus="READY" />,
+    );
     expect(
       screen.getByTestId("start-task-status-indicator").className,
     ).toContain("text-status-success");

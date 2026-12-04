@@ -61,6 +61,7 @@ describe("useUnifiedGitCommits", () => {
       conversation.session_api_key,
       "/workspace/project",
       50,
+      "c1",
     );
     expect(result.current.commits).toEqual([commit]);
     expect(result.current.hasMore).toBe(true);

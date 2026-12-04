@@ -1,4 +1,5 @@
 import React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { SettingsClient } from "@openhands/typescript-client/clients";
 import { I18nKey } from "#/i18n/declaration";
@@ -12,6 +13,7 @@ import {
   modalWidthClassName,
 } from "#/components/shared/modals/modal-body";
 import { cn } from "#/utils/utils";
+import { QUERY_KEYS } from "#/hooks/query/query-keys";
 import { BackendStatusDot } from "./backend-status-dot";
 import {
   BackendForm,
@@ -29,6 +31,7 @@ import {
  */
 export default function ApiKeyEntryScreen() {
   const { t } = useTranslation("openhands");
+  const queryClient = useQueryClient();
   const { active, addBackend, updateBackend } = useActiveBackendContext();
 
   const host = window.location.origin;
@@ -45,24 +48,26 @@ export default function ApiKeyEntryScreen() {
       setConnectionStatus("idle");
       setErrorMessage(null);
 
+      const client = new SettingsClient(
+        getAgentServerClientOptions({
+          host: payload.host,
+          sessionApiKey: payload.apiKey,
+          timeout: 5000,
+        }),
+      );
       try {
-        await new SettingsClient(
-          getAgentServerClientOptions({
-            host: payload.host,
-            sessionApiKey: payload.apiKey,
-            timeout: 5000,
-          }),
-        ).getSettings();
-
-        setConnectionStatus("success");
+        await client.getSettings();
 
         if (isNoBackend(active.backend)) {
           addBackend(payload);
         } else {
           updateBackend(active.backend.id, payload);
         }
-
-        window.location.reload();
+        await queryClient.invalidateQueries({
+          queryKey: QUERY_KEYS.WEB_CLIENT_CONFIG,
+        });
+        setConnectionStatus("success");
+        setIsValidating(false);
       } catch (err: unknown) {
         setConnectionStatus("error");
 
@@ -75,9 +80,11 @@ export default function ApiKeyEntryScreen() {
           );
         }
         setIsValidating(false);
+      } finally {
+        client.close?.();
       }
     },
-    [active.backend, addBackend, updateBackend, t],
+    [active.backend, addBackend, queryClient, updateBackend, t],
   );
 
   return (

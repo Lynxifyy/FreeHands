@@ -946,6 +946,7 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         tool_call_id: "call-1",
       });
 
+      await new Promise((resolve) => setTimeout(resolve, 600));
       expect(invalidateSpy).toHaveBeenCalledWith(
         { queryKey: ["file_changes", "conv-main"] },
         { cancelRefetch: false },
@@ -994,6 +995,7 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         });
       });
 
+      await new Promise((resolve) => setTimeout(resolve, 600));
       expect(invalidateSpy).toHaveBeenCalledWith(
         { queryKey: ["file_changes", "planning-cache"] },
         { cancelRefetch: false },

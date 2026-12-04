@@ -70,7 +70,10 @@ const THEME_STYLE_TAG_ID = "oh-color-theme-override";
  *   favorable as well.
  */
 export function getColorThemeCss(key: ColorThemeKey): string {
-  const { appearance, scale, heroui, tokens = {} } = COLOR_THEMES[key];
+  const theme = Object.hasOwn(COLOR_THEMES, key)
+    ? COLOR_THEMES[key]
+    : COLOR_THEMES[DEFAULT_COLOR_THEME];
+  const { appearance, scale, heroui, tokens = {} } = theme;
 
   const scaleDecls = Object.entries(scale)
     .map(([p, v]) => `  ${p}: ${v};`)
@@ -117,7 +120,10 @@ export function applyColorTheme(key: ColorThemeKey): void {
   document.head.appendChild(styleEl);
 
   activeColorTheme = key;
-  document.documentElement.style.colorScheme = COLOR_THEMES[key].appearance;
+  const theme = Object.hasOwn(COLOR_THEMES, key)
+    ? COLOR_THEMES[key]
+    : COLOR_THEMES[DEFAULT_COLOR_THEME];
+  document.documentElement.style.colorScheme = theme.appearance;
   for (const listener of colorThemeListeners) listener();
 }
 

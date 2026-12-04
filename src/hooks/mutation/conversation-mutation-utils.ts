@@ -13,6 +13,7 @@ import {
 } from "#/api/agent-server-adapter";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { getQueryClient } from "#/query-client-config";
 
 type ExecutionStatusValue = AppConversation["execution_status"];
 
@@ -23,6 +24,27 @@ const fetchConversationData = async (
   sessionApiKey: string | null;
   sandboxId: string | null;
 }> => {
+  // The conversation route already caches this record; reuse it instead of
+  // paying an extra batch round-trip before every pause/resume/goal action.
+  const cached = getQueryClient()
+    .getQueriesData<AppConversation | null>({
+      queryKey: ["user", "conversation", conversationId],
+    })
+    .map(([, conversation]) => conversation)
+    .find(
+      (conversation): conversation is AppConversation =>
+        !!conversation &&
+        (conversation.conversation_url !== undefined ||
+          conversation.sandbox_id !== undefined),
+    );
+  if (cached) {
+    return {
+      conversationUrl: cached.conversation_url,
+      sessionApiKey: cached.session_api_key,
+      sandboxId: cached.sandbox_id,
+    };
+  }
+
   const conversations =
     await AgentServerConversationService.batchGetAppConversations([
       conversationId,
@@ -257,13 +279,21 @@ export const updateConversationLlmModelInCache = (
 export const invalidateConversationQueries = (
   queryClient: QueryClient,
   conversationId: string,
+  options: { includeVscodeUrl?: boolean; includeBatch?: boolean } = {},
 ): void => {
   queryClient.invalidateQueries({
     queryKey: ["user", "conversation", conversationId],
   });
   queryClient.invalidateQueries({ queryKey: ["user", "conversations"] });
-  queryClient.invalidateQueries({
-    queryKey: ["v1-batch-get-app-conversations"],
-  });
-  queryClient.invalidateQueries({ queryKey: ["unified", "vscode_url"] });
+  // A status transition does not change the VSCode URL or the batch snapshot;
+  // invalidating them unconditionally multiplied every click into four
+  // refetches. Opt in only where those fields actually changed.
+  if (options.includeBatch) {
+    queryClient.invalidateQueries({
+      queryKey: ["v1-batch-get-app-conversations"],
+    });
+  }
+  if (options.includeVscodeUrl) {
+    queryClient.invalidateQueries({ queryKey: ["unified", "vscode_url"] });
+  }
 };

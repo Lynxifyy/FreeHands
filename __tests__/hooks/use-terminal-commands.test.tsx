@@ -8,7 +8,8 @@ vi.mock("#/hooks/query/use-active-conversation", () => ({
   useActiveConversation: () => ({
     data: {
       id: "conversation-1",
-      conversation_url: "http://localhost:8001/api/conversations/conversation-1",
+      conversation_url:
+        "http://localhost:8001/api/conversations/conversation-1",
       session_api_key: "session-key",
       workspace: { working_dir: "/workspace/project" },
     },

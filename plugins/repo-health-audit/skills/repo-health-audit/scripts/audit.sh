@@ -28,7 +28,7 @@ echo
 
 echo "## Project commands"
 if [ -f package.json ] && command -v node >/dev/null 2>&1; then
-  node -e 'const s=require("./package.json").scripts||{}; for (const [k,v] of Object.entries(s)) console.log(`${k}: ${v}`)'
+  node -e 'try { const s=require("./package.json").scripts||{}; for (const [k,v] of Object.entries(s)) console.log(`${k}: ${v}`) } catch (e) { console.error("invalid package.json") }'
 fi
 if [ -f Makefile ]; then
   echo "--- Makefile targets ---"
@@ -41,12 +41,27 @@ fi
 echo
 
 echo "## Dependency freshness"
+found_manifest=0
 if [ -f package-lock.json ] && command -v npm >/dev/null 2>&1; then
-  npm outdated --long 2>/dev/null | head -40 || true
-elif [ -f pyproject.toml ] && command -v uv >/dev/null 2>&1; then
-  uv pip list --outdated 2>/dev/null | head -40 || true
-elif [ -f go.mod ]; then
-  go list -u -m all 2>/dev/null | head -40 || true
-else
+  found_manifest=1
+  npm outdated --long 2>&1 | head -40 || true
+fi
+if [ -f pyproject.toml ] && command -v uv >/dev/null 2>&1; then
+  found_manifest=1
+  uv pip list --outdated 2>&1 | head -40 || true
+fi
+if [ -f go.mod ] && command -v go >/dev/null 2>&1; then
+  found_manifest=1
+  go list -u -m all 2>&1 | head -40 || true
+fi
+if [ -f Cargo.toml ]; then
+  found_manifest=1
+  if command -v cargo >/dev/null 2>&1; then
+    cargo outdated 2>&1 | head -40 || true
+  else
+    echo "(Cargo.toml found but cargo is not installed)"
+  fi
+fi
+if [ "$found_manifest" -eq 0 ]; then
   echo "(no recognised lockfile)"
 fi

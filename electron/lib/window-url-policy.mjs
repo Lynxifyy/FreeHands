@@ -29,13 +29,23 @@ const EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
  * True for http(s) URLs whose host is the loopback app server — the only
  * URLs that may open inside an Electron window.
  */
+let activeAppOrigin = null;
+
+/** Pin in-app navigation to the origin the launcher actually bound. */
+export function setLoopbackAppOrigin(rawUrl) {
+  try {
+    activeAppOrigin = new URL(rawUrl).origin;
+  } catch {
+    activeAppOrigin = null;
+  }
+}
+
 export function isLoopbackAppUrl(rawUrl) {
   try {
     const url = new URL(rawUrl);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      LOOPBACK_HOSTNAMES.has(url.hostname)
-    );
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    if (activeAppOrigin) return url.origin === activeAppOrigin;
+    return LOOPBACK_HOSTNAMES.has(url.hostname);
   } catch {
     return false;
   }

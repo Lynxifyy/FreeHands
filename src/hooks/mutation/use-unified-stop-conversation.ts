@@ -26,7 +26,7 @@ export const useUnifiedPauseConversation = () => {
       pauseConversation(variables.conversationId, {
         keepSandboxAlive: !!settings?.always_keep_sandbox_alive,
       }),
-    onMutate: async () => {
+    onMutate: async (variables) => {
       const toastId = toast.loading(
         t(I18nKey.TOAST$STOPPING_CONVERSATION),
         TOAST_OPTIONS,
@@ -38,8 +38,16 @@ export const useUnifiedPauseConversation = () => {
       const previousConversations = queryClient.getQueriesData({
         queryKey: ["user", "conversations"],
       });
+      const previousDetail = queryClient.getQueriesData({
+        queryKey: ["user", "conversation", variables.conversationId],
+      });
+      // Reflect the stop immediately; the success handler clears the runtime
+      // URL and the settled invalidation reconciles with the server.
+      patchConversationInCache(queryClient, variables.conversationId, {
+        execution_status: ExecutionStatus.PAUSED,
+      });
 
-      return { previousConversations, toastId };
+      return { previousConversations, previousDetail, toastId };
     },
     onError: (_, __, context) => {
       if (context?.toastId) {
@@ -48,6 +56,9 @@ export const useUnifiedPauseConversation = () => {
       displayErrorToast(t(I18nKey.TOAST$FAILED_TO_STOP_CONVERSATION));
 
       for (const [key, data] of context?.previousConversations ?? []) {
+        queryClient.setQueryData(key, data);
+      }
+      for (const [key, data] of context?.previousDetail ?? []) {
         queryClient.setQueryData(key, data);
       }
     },

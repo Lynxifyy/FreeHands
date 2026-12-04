@@ -7,28 +7,46 @@
  * Claim the tool call before doing any so a replay that arrives mid-flight is
  * dropped too. Returns false when the call was already claimed.
  */
-export function claimClientToolCall(ledgerKey: string, toolCallId: string) {
-  let handled: string[] = [];
-  try {
-    const raw = window.localStorage.getItem(ledgerKey);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    if (Array.isArray(parsed)) {
-      handled = parsed.filter((id): id is string => typeof id === "string");
+const MAX_ENTRIES = 100;
+const memoryLedgers = new Map<string, string[]>();
+let storageAvailable = true;
+
+function readLedger(ledgerKey: string): string[] {
+  if (storageAvailable) {
+    try {
+      const raw = window.localStorage.getItem(ledgerKey);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((id): id is string => typeof id === "string");
+      }
+      return [];
+    } catch {
+      // A corrupt or unavailable store must not block the call; fall back to
+      // the in-memory ledger for the rest of this tab session.
+      storageAvailable = false;
     }
-  } catch {
-    // A corrupt ledger must not block the call; start a fresh one.
   }
+  return memoryLedgers.get(ledgerKey) ?? [];
+}
 
+function writeLedger(ledgerKey: string, ids: string[]): void {
+  const capped = ids.slice(-MAX_ENTRIES);
+  if (storageAvailable) {
+    try {
+      window.localStorage.setItem(ledgerKey, JSON.stringify(capped));
+      return;
+    } catch {
+      storageAvailable = false;
+    }
+  }
+  // Quota exceeded or storage unavailable: the in-memory ledger still
+  // prevents duplicate work for this tab.
+  memoryLedgers.set(ledgerKey, capped);
+}
+
+export function claimClientToolCall(ledgerKey: string, toolCallId: string) {
+  const handled = readLedger(ledgerKey);
   if (handled.includes(toolCallId)) return false;
-
-  try {
-    window.localStorage.setItem(
-      ledgerKey,
-      JSON.stringify([...handled, toolCallId]),
-    );
-  } catch {
-    // Storage full or unavailable — proceed, accepting replay risk over never
-    // acting at all.
-  }
+  writeLedger(ledgerKey, [...handled, toolCallId]);
   return true;
 }

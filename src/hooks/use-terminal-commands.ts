@@ -125,7 +125,7 @@ export function useTerminalCommands(): TerminalCommandsController {
             ...previous,
             {
               content: text,
-              type: result.exit_code === 0 ? "output" : "running",
+              type: result.exit_code === 0 ? "output" : "error",
             },
           ]);
         })

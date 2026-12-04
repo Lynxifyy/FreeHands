@@ -292,6 +292,7 @@ export function CheckBackendStep({
             manualSubmittingLabel={t(I18nKey.SETTINGS$SAVING)}
             manualSubmitTestId="onboarding-backend-next"
             analyticsSource="onboarding"
+            onOnDeviceStarted={onClose}
           />
         ) : null}
       </div>

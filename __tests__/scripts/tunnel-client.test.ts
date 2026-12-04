@@ -125,6 +125,118 @@ describe("startPortForwardTunnel", () => {
     expect(response.toString()).toBe("echo:hello-mars");
   });
 
+  it("multiplexes local connections over one upstream WebSocket when negotiated", async () => {
+    const protocol = "mars-port-forward-mux.v1";
+    const frame = (
+      type: number,
+      streamId: number,
+      payload = Buffer.alloc(0),
+    ) => {
+      const header = Buffer.alloc(5);
+      header.writeUInt8(type, 0);
+      header.writeUInt32BE(streamId, 1);
+      return Buffer.concat([header, payload]);
+    };
+    let upstreamConnections = 0;
+    const wss = new WebSocketServer({
+      noServer: true,
+      handleProtocols: (protocols) =>
+        protocols.has(protocol) ? protocol : false,
+    });
+    const muxHarness = createServer((_req, res) => res.writeHead(404).end());
+    muxHarness.on("upgrade", (req, socket, head) => {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        upstreamConnections += 1;
+        ws.on("message", (data) => {
+          const buffer = data as Buffer;
+          const type = buffer.readUInt8(0);
+          const streamId = buffer.readUInt32BE(1);
+          if (type === 5) {
+            ws.send(frame(5, 0, Buffer.from(buffer.subarray(5))));
+            return;
+          }
+          if (type === 1) {
+            ws.send(frame(1, streamId));
+            return;
+          }
+          if (type === 2) {
+            ws.send(
+              frame(
+                2,
+                streamId,
+                Buffer.concat([Buffer.from("mux:"), buffer.subarray(5)]),
+              ),
+            );
+          }
+        });
+      });
+    });
+    const muxPort = await new Promise<number>((resolve) => {
+      muxHarness.listen(0, "127.0.0.1", () =>
+        resolve((muxHarness.address() as net.AddressInfo).port),
+      );
+    });
+    harness = {
+      port: muxPort,
+      close: () => {
+        wss.close();
+        muxHarness.close();
+      },
+    };
+
+    tunnel = await startPortForwardTunnel({
+      sessionId,
+      remotePort,
+      accessToken: "test-token",
+      apiUrl: `http://127.0.0.1:${harness.port}`,
+      multiplex: true,
+    });
+
+    const exchange = (payload: string) =>
+      new Promise<string>((resolve, reject) => {
+        const socket = net.connect(
+          { port: tunnel!.localPort, host: "127.0.0.1" },
+          () => socket.write(payload),
+        );
+        socket.once("data", (data: Buffer) => {
+          socket.end();
+          resolve(data.toString());
+        });
+        socket.once("error", reject);
+      });
+
+    expect(await exchange("one")).toBe("mux:one");
+    expect(await exchange("two")).toBe("mux:two");
+    expect(upstreamConnections).toBe(1);
+  });
+
+  it("falls back to one WebSocket per connection when multiplexing is not negotiated", async () => {
+    harness = await startFakeHarness({ expectToken: "test-token" });
+    tunnel = await startPortForwardTunnel({
+      sessionId,
+      remotePort,
+      accessToken: "test-token",
+      apiUrl: `http://127.0.0.1:${harness.port}`,
+      multiplex: true,
+      log: () => {},
+    });
+
+    const exchange = (payload: string) =>
+      new Promise<string>((resolve, reject) => {
+        const socket = net.connect(
+          { port: tunnel!.localPort, host: "127.0.0.1" },
+          () => socket.write(payload),
+        );
+        socket.once("data", (data: Buffer) => {
+          socket.end();
+          resolve(data.toString());
+        });
+        socket.once("error", reject);
+      });
+
+    expect(await exchange("fallback")).toBe("echo:fallback");
+  });
+
   it("relays a large payload intact under backpressure in both directions", async () => {
     // A raw byte-for-byte echo (no "echo:" prefix) so the received buffer can
     // be compared directly against what was sent.

@@ -52,10 +52,12 @@ describe("AgentCanvasInAppUpdate", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("offers an install button inside the Android shell", () => {
+  it("offers an install button inside the Android shell", async () => {
     setNative(true);
     render(<AgentCanvasInAppUpdate />);
-    expect(screen.getByTestId("in-app-update-install")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("in-app-update-install"),
+    ).toBeInTheDocument();
   });
 
   it("downloads the release APK and opens the installer", async () => {
@@ -63,7 +65,7 @@ describe("AgentCanvasInAppUpdate", () => {
     setNative(true);
     render(<AgentCanvasInAppUpdate />);
 
-    await user.click(screen.getByTestId("in-app-update-install"));
+    await user.click(await screen.findByTestId("in-app-update-install"));
 
     await waitFor(() => {
       const bridge = (
@@ -87,7 +89,7 @@ describe("AgentCanvasInAppUpdate", () => {
     );
     render(<AgentCanvasInAppUpdate />);
 
-    await user.click(screen.getByTestId("in-app-update-install"));
+    await user.click(await screen.findByTestId("in-app-update-install"));
 
     expect(await screen.findByTestId("in-app-update-error")).toHaveTextContent(
       "network down",

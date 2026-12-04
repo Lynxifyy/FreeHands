@@ -50,6 +50,8 @@ import {
   type SkillEnablement,
 } from "#/utils/skill-enablement";
 import SettingsService from "./settings-service/settings-service.api";
+import { SecretsService } from "./secrets-service";
+import HooksService from "./hooks-service";
 import MetaProfilesService from "./meta-profiles-service/meta-profiles-service.api";
 import { getStoredConversationMetadata } from "./conversation-metadata-store";
 import LLMSubscriptionService from "./llm-subscription-service";
@@ -870,8 +872,11 @@ interface BundledSkill {
  * The SDK discriminates triggers via `{ type: "keyword", keywords: [...] }`.
  * Skills with no triggers get `trigger: null` (always-active / on-demand).
  */
+let bundledSkillsCache: BundledSkill[] | null = null;
+
 function buildBundledSkills(): BundledSkill[] {
-  return SKILLS_CATALOG.map((entry) => {
+  if (bundledSkillsCache) return bundledSkillsCache;
+  bundledSkillsCache = SKILLS_CATALOG.map((entry) => {
     const trigger: BundledSkill["trigger"] =
       entry.triggers?.length > 0
         ? { type: "keyword", keywords: entry.triggers }
@@ -880,9 +885,12 @@ function buildBundledSkills(): BundledSkill[] {
     // Use the absolute path to the skill's SKILL.md so the Python
     // agent-server can resolve bundled resources (scripts/, references/).
     // Falls back to "public" in library builds where the path isn't known.
-    const source = __EXTENSIONS_SKILLS_DIR__
-      ? `${__EXTENSIONS_SKILLS_DIR__}/${entry.name}/SKILL.md`
-      : "public";
+    const skillsDir =
+      (typeof window === "undefined"
+        ? ""
+        : (window as { __EXTENSIONS_SKILLS_DIR__?: string })
+            .__EXTENSIONS_SKILLS_DIR__) || __EXTENSIONS_SKILLS_DIR__;
+    const source = skillsDir ? `${skillsDir}/${entry.name}/SKILL.md` : "public";
 
     return {
       name: entry.name,
@@ -895,6 +903,29 @@ function buildBundledSkills(): BundledSkill[] {
       ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
     };
   });
+  return bundledSkillsCache;
+}
+
+/**
+ * Git identity is a top-level app setting, but the agent only ever sees the
+ * system prompt and the repository. Tell it explicitly which identity to
+ * commit with so it never falls back to a tool default.
+ */
+function buildGitIdentitySystemSuffix(settings: Settings): string | undefined {
+  const name = settings.git_user_name?.trim();
+  const email = settings.git_user_email?.trim();
+  if (!name && !email) return undefined;
+
+  const identity = [name, email ? `<${email}>` : undefined]
+    .filter(Boolean)
+    .join(" ");
+  return [
+    "<GIT_IDENTITY>",
+    `Commit as ${identity}.`,
+    "Before running git, export GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_NAME and GIT_COMMITTER_EMAIL to that identity.",
+    "Never add a Co-authored-by trailer unless the user explicitly asks for one.",
+    "</GIT_IDENTITY>",
+  ].join("\n");
 }
 
 function buildAgentContext(
@@ -904,6 +935,7 @@ function buildAgentContext(
   invokedCatalogSkill?: string,
   runRouterAtStart?: boolean,
   hasActiveRouter?: boolean,
+  gitIdentitySuffix?: string,
 ): SettingsRecord {
   const runtimeServicesSuffix =
     buildRuntimeServicesSystemSuffix(runtimeServicesInfo);
@@ -958,7 +990,7 @@ function buildAgentContext(
     // prompt too. The allow-list has no counterpart to send: the backend
     // loads no catalog skills of its own (`load_public_skills` is false).
     disabled_skills: disabledSkills,
-    ...(runtimeServicesSuffix || routerAtStartSuffix
+    ...(runtimeServicesSuffix || routerAtStartSuffix || gitIdentitySuffix
       ? {
           system_message_suffix: [
             typeof existingContext.system_message_suffix === "string"
@@ -966,6 +998,7 @@ function buildAgentContext(
               : undefined,
             runtimeServicesSuffix,
             routerAtStartSuffix,
+            gitIdentitySuffix,
           ]
             .filter((s): s is string => Boolean(s))
             .join("\n\n"),
@@ -1017,6 +1050,7 @@ function buildConfiguredAcpAgentSettings(
       findInvokedCatalogSkill(query),
       settings.run_router_at_conversation_start,
       hasActiveMetaProfile,
+      buildGitIdentitySystemSuffix(settings),
     ),
   };
 
@@ -1105,6 +1139,7 @@ function buildConfiguredOpenHandsAgentSettings(
       findInvokedCatalogSkill(query),
       settings.run_router_at_conversation_start,
       hasActiveMetaProfile,
+      buildGitIdentitySystemSuffix(settings),
     ),
     tools: getAgentTools(agentSettings),
   };
@@ -1320,12 +1355,17 @@ export function buildStartConversationRequest(
     : acpMode
       ? "acp"
       : "openhands";
-  const agentSettings = buildConfiguredAgentSettings(
-    sourceAgentSettings,
-    options.runtimeServicesInfo,
-    options.query,
-    options.hasActiveMetaProfile,
-  );
+  // The profile path rebuilds the agent server-side; building the inline
+  // settings here would clone the whole bundled skill catalog only to discard
+  // the result.
+  const agentSettings = options.agentProfileId
+    ? null
+    : buildConfiguredAgentSettings(
+        sourceAgentSettings,
+        options.runtimeServicesInfo,
+        options.query,
+        options.hasActiveMetaProfile,
+      );
   const savedSuffix = toRecord(
     toRecord(sourceAgentSettings.agent_settings).agent_context,
   ).system_message_suffix;
@@ -1334,6 +1374,7 @@ export function buildStartConversationRequest(
   const profileLaunchSuffix = [
     typeof savedSuffix === "string" ? savedSuffix : undefined,
     buildRuntimeServicesSystemSuffix(options.runtimeServicesInfo),
+    buildGitIdentitySystemSuffix(options.settings),
   ]
     .filter((suffix): suffix is string => Boolean(suffix))
     .join("\n\n");
@@ -1396,7 +1437,7 @@ export function buildStartConversationRequest(
             ? { agent_launch_additions: launchAdditions }
             : {}),
         }
-      : { agent_settings: agentSettings }),
+      : { agent_settings: agentSettings as AgentSettingsPayload }),
     workspace: conversationSettings.workspace,
     // The agent-server caches each client tool's schema per tool *name* for the
     // life of the process and rejects a re-registration with a different schema
@@ -1459,7 +1500,7 @@ export function buildStartConversationRequest(
   if (
     !options.agentProfileId &&
     options.secretsEncrypted &&
-    (!acpMode || hasEncryptedMcpSecrets(agentSettings.mcp_config))
+    (!acpMode || hasEncryptedMcpSecrets(agentSettings?.mcp_config))
   ) {
     payload.secrets_encrypted = true;
   }
@@ -1792,12 +1833,11 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
   agentProfileKind?: AgentKind;
   llmProfileOverride?: string;
   titleLlmProfile?: string;
+  /** Already-fetched encrypted settings, to avoid a duplicate round-trip. */
+  resolvedConversationSettings?: Awaited<
+    ReturnType<typeof SettingsService.getSettingsForConversation>
+  >;
 }): Promise<Record<string, unknown>> {
-  const [{ SecretsService }, { default: HooksService }] = await Promise.all([
-    import("./secrets-service"),
-    import("./hooks-service"),
-  ]);
-
   const [
     settingsResult,
     customSecrets,
@@ -1805,7 +1845,9 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
     workspaceHookConfig,
     metaProfiles,
   ] = await Promise.all([
-    SettingsService.getSettingsForConversation(),
+    options.resolvedConversationSettings
+      ? Promise.resolve(options.resolvedConversationSettings)
+      : SettingsService.getSettingsForConversation(),
     SecretsService.getSecrets(),
     fetchBackendServerInfo(),
     options.hooksProjectDir === null

@@ -170,7 +170,8 @@ vi.mock("react-i18next", async (importOriginal) => ({
     t: (key: string) => key,
     i18n: {
       language: "en",
-      exists: () => false,
+      exists: vi.fn(() => false),
+      changeLanguage: vi.fn(),
     },
   }),
 }));

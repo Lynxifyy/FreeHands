@@ -599,6 +599,23 @@ describe("createMarsWebBridge with a session key", () => {
     ).toBe(200);
   });
 
+  it("rejects RPC args that are not an array or that exceed the cap", async () => {
+    const post = (args: unknown) =>
+      fetch(`${web.origin}/mars/rpc/getAuthState`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Session-API-Key": KEY,
+        },
+        body: JSON.stringify({ args }),
+      });
+
+    expect((await post({ sessionId: SESSION_ID })).status).toBe(400);
+    expect((await post(Array.from({ length: 17 }, () => null))).status).toBe(
+      400,
+    );
+  });
+
   it("neither the key header nor the cookie reaches the session host", async () => {
     await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
       headers: { "X-Session-API-Key": KEY },

@@ -13,6 +13,7 @@ import {
 } from "./components/providers";
 import { installMarsWebBridge } from "./api/mars/mars-web-bridge";
 import { installAppUpdaterBridge } from "./utils/app-updater";
+import { installOnDeviceHostBridge } from "./utils/on-device-host";
 import { waitForI18n } from "./i18n";
 import { shouldStartMockWorker } from "./mocks/should-start-mock-worker";
 import { isNativeShell } from "./utils/native-shell";
@@ -30,6 +31,7 @@ async function prepareApp() {
   // Expose the Android shell's in-app updater as `window.freehandsUpdater`
   // before render, so the settings update control can read it synchronously.
   installAppUpdaterBridge();
+  installOnDeviceHostBridge();
   // Flag the native shell before paint so the safe-area rules below apply on
   // the first frame and the app never flashes its header under the status bar.
   markImmersiveShell();

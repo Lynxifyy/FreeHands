@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   CloudCog,
+  Cpu,
   Globe,
   Info,
   Monitor,
@@ -43,6 +44,11 @@ import ChevronDownSmallIcon from "#/icons/chevron-down-small.svg?react";
 import { I18nKey } from "#/i18n/declaration";
 import type { Backend, BackendKind } from "#/api/backend-registry/types";
 import { getUserFacingConnectionErrorMessage } from "#/utils/user-facing-error";
+import {
+  getOnDeviceHostBridge,
+  isOnDeviceHostSupported,
+} from "#/utils/on-device-host";
+import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { cn } from "#/utils/utils";
 import {
   modalTitleLgClassName,
@@ -707,7 +713,7 @@ export function BackendForm({
   );
 }
 
-// ── Add-mode two-column layout ──────────────────────────────────────
+// ── Add-mode connection chooser ─────────────────────────────────────
 
 interface BackendConnectionOptionsProps {
   onConnected: (
@@ -724,12 +730,15 @@ interface BackendConnectionOptionsProps {
   manualSubmittingLabel?: React.ReactNode;
   manualSubmitTestId?: string;
   analyticsSource?: CloudConnectionSource;
+  /** Opens the Android native agent. The option is hidden when omitted. */
+  onOnDeviceStarted?: () => void;
 }
 
 /**
- * Manual agent-server connection plus OpenHands Cloud OAuth login.
- * Used by both the Add Backend modal and the onboarding backend step so
- * supported backend choices stay consistent across first-run and settings UI.
+ * Manual agent-server connection, the Android on-device agent, and OpenHands
+ * Cloud OAuth login. Used by both the Add Backend modal and the onboarding
+ * backend step so supported backend choices stay consistent across first-run
+ * and settings UI.
  */
 export function BackendConnectionOptions({
   onConnected,
@@ -740,6 +749,7 @@ export function BackendConnectionOptions({
   manualSubmittingLabel,
   manualSubmitTestId,
   analyticsSource,
+  onOnDeviceStarted,
 }: BackendConnectionOptionsProps) {
   const { t } = useTranslation("openhands");
   const lockedCloudHost = getLockedCloudHost();
@@ -782,6 +792,15 @@ export function BackendConnectionOptions({
         />
       </div>
 
+      {onOnDeviceStarted && isOnDeviceHostSupported() ? (
+        <div className="flex-1 min-w-0">
+          <OnDeviceHostColumn
+            onStarted={onOnDeviceStarted}
+            testIdRoot={testIdRoot}
+          />
+        </div>
+      ) : null}
+
       <div className="flex-1 min-w-0">
         <CloudLoginColumn
           onConnected={onConnected}
@@ -815,6 +834,87 @@ interface ManualConnectionColumnProps {
  * Manual connection via Host + API Key. Designed for self-hosted agent servers
  * and self-hosted OpenHands Cloud with API key auth.
  */
+function OnDeviceHostColumn({
+  onStarted,
+  testIdRoot,
+}: {
+  onStarted: () => void;
+  testIdRoot: string;
+}) {
+  const { t } = useTranslation("openhands");
+  const [budgetMb, setBudgetMb] = React.useState<number | null>(null);
+  const [starting, setStarting] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    void getOnDeviceHostBridge()
+      ?.getMemoryBudgetMb()
+      .then((value) => {
+        if (active) setBudgetMb(value);
+      })
+      .catch(() => {
+        // The budget is informational; starting the agent still works.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleStart = async () => {
+    const bridge = getOnDeviceHostBridge();
+    if (!bridge) {
+      displayErrorToast(t(I18nKey.ONBOARDING$ON_DEVICE_UNAVAILABLE));
+      return;
+    }
+    setStarting(true);
+    try {
+      await bridge.start();
+      onStarted();
+    } catch (error) {
+      displayErrorToast(
+        t(I18nKey.ONBOARDING$ON_DEVICE_START_FAILED, {
+          message:
+            error instanceof Error ? error.message : t(I18nKey.ERROR$GENERIC),
+        }),
+      );
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid={`${testIdRoot}-on-device`}
+      className="flex min-w-0 flex-col items-center gap-3 rounded-lg border border-border bg-base-secondary p-4"
+    >
+      <Cpu className="size-7 text-contrast" aria-hidden />
+      <h4 className={modalTitleLgMediumClassName}>
+        {t(I18nKey.ONBOARDING$ON_DEVICE_TITLE)}
+      </h4>
+      <p className="text-center text-sm leading-relaxed text-muted">
+        {t(I18nKey.ONBOARDING$ON_DEVICE_DESCRIPTION, {
+          budget: budgetMb ?? "200–900",
+        })}
+      </p>
+      <BrandButton
+        type="button"
+        variant="primary"
+        isDisabled={starting}
+        onClick={() => void handleStart()}
+        testId={`${testIdRoot}-on-device-start`}
+        className="w-full"
+      >
+        {starting
+          ? t(I18nKey.ONBOARDING$ON_DEVICE_STARTING)
+          : t(I18nKey.ONBOARDING$ON_DEVICE_START)}
+      </BrandButton>
+      <p className="text-center text-xs text-muted">
+        {t(I18nKey.ONBOARDING$ON_DEVICE_REQUIREMENTS)}
+      </p>
+    </div>
+  );
+}
+
 function ManualConnectionColumn({
   onConnected,
   testIdRoot,

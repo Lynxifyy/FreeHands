@@ -21,7 +21,6 @@
 
 import { test, expect } from "@playwright/test";
 import {
-  BASH_TOKEN,
   REPLY_TOKEN,
   waitForAgentMessageContaining,
   MOCK_LLM_AGENT_URL,
@@ -140,10 +139,11 @@ test.describe("mock-LLM agent-server conversation", () => {
     // Verify the profile appears in the list
     const profileRows = page.getByTestId("profile-row");
     const profileTexts = await profileRows.allTextContents();
-    const hasProfile = profileTexts.some((text) =>
-      text.includes(PROFILE_NAME),
-    );
-    expect(hasProfile, `Profile "${PROFILE_NAME}" should appear in the list`).toBe(true);
+    const hasProfile = profileTexts.some((text) => text.includes(PROFILE_NAME));
+    expect(
+      hasProfile,
+      `Profile "${PROFILE_NAME}" should appear in the list`,
+    ).toBe(true);
   });
 
   // ── Step 2: Set the profile as active ───────────────────────────────
@@ -170,7 +170,10 @@ test.describe("mock-LLM agent-server conversation", () => {
         break;
       }
     }
-    expect(targetRow, `Could not find profile row for "${PROFILE_NAME}"`).not.toBeNull();
+    expect(
+      targetRow,
+      `Could not find profile row for "${PROFILE_NAME}"`,
+    ).not.toBeNull();
 
     // Open the actions menu for this profile
     await targetRow!.getByTestId("profile-menu-trigger").click();
@@ -205,9 +208,7 @@ test.describe("mock-LLM agent-server conversation", () => {
             const row = rows.nth(i);
             const text = await row.textContent();
             if (text?.includes(PROFILE_NAME)) {
-              if (
-                (await row.getByTestId("profile-active-badge").count()) > 0
-              ) {
+              if ((await row.getByTestId("profile-active-badge").count()) > 0) {
                 return true;
               }
               // Badge absent — re-attempt activation before the next poll.
@@ -240,7 +241,10 @@ test.describe("mock-LLM agent-server conversation", () => {
           "X-Expose-Secrets": "encrypted",
         },
       });
-      expect(settingsResp.ok(), `GET /api/settings returned ${settingsResp.status()}`).toBe(true);
+      expect(
+        settingsResp.ok(),
+        `GET /api/settings returned ${settingsResp.status()}`,
+      ).toBe(true);
       const settings = await settingsResp.json();
       const llmModel = settings?.agent_settings?.llm?.model;
       expect(
@@ -282,7 +286,9 @@ test.describe("mock-LLM agent-server conversation", () => {
     // the routeSessionApiKey interceptor (Playwright routes are LIFO and only
     // one handler can call continue/fulfill per request).
     let capturedConversationPayload: Record<string, unknown> | null = null;
-    const captureConversationPayload = (req: import("@playwright/test").Request) => {
+    const captureConversationPayload = (
+      req: import("@playwright/test").Request,
+    ) => {
       if (
         req.method() === "POST" &&
         new URL(req.url()).pathname === "/api/conversations"
@@ -330,7 +336,7 @@ test.describe("mock-LLM agent-server conversation", () => {
       expect(
         capturedConversationPayload,
         "POST /api/conversations payload was not captured — " +
-        "the page.on('request') listener may have missed the request",
+          "the page.on('request') listener may have missed the request",
       ).not.toBeNull();
       expect(
         capturedConversationPayload?.worktree,
@@ -348,7 +354,10 @@ test.describe("mock-LLM agent-server conversation", () => {
 
     await test.step("verify agent reply via conversation events API", async () => {
       await waitForAgentMessageContaining(
-        request, conversationId, REPLY_TOKEN, 30_000,
+        request,
+        conversationId,
+        REPLY_TOKEN,
+        30_000,
       );
     });
 
@@ -370,7 +379,7 @@ test.describe("mock-LLM agent-server conversation", () => {
       expect(
         hasUserMessage,
         `User message "${USER_MESSAGE}" should be visible in a user-message element. ` +
-        `Found: ${allUserText.map((t) => t.slice(0, 80)).join(" | ")}`,
+          `Found: ${allUserText.map((t) => t.slice(0, 80)).join(" | ")}`,
       ).toBe(true);
     });
 
@@ -397,7 +406,6 @@ test.describe("mock-LLM agent-server conversation", () => {
       // No .catch() — if the banner IS visible, this step must fail the test.
       await expect(errorBanner).not.toBeVisible({ timeout: 2_000 });
     });
-
   });
 
   // ── Step 4: Resume the conversation from the sidebar ────────────────
@@ -438,7 +446,9 @@ test.describe("mock-LLM agent-server conversation", () => {
     // Verify the user's original message is still visible
     await test.step("verify user message is still visible after resume", async () => {
       await expect(
-        page.locator('[data-testid="user-message"]').filter({ hasText: USER_MESSAGE }),
+        page
+          .locator('[data-testid="user-message"]')
+          .filter({ hasText: USER_MESSAGE }),
       ).toBeVisible({ timeout: 10_000 });
     });
 

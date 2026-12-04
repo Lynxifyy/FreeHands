@@ -19,7 +19,6 @@ import {
   AUTOMATION_HANDLERS,
   resetAutomationMockData,
 } from "./automation-handlers";
-import { MCP_HANDLERS } from "./mcp-handlers";
 import {
   WORKSPACES_HANDLERS,
   resetMockWorkspaces,
@@ -40,7 +39,6 @@ export const handlers = [
   ...FEEDBACK_HANDLERS,
   ...ANALYTICS_HANDLERS,
   ...AUTOMATION_HANDLERS,
-  ...MCP_HANDLERS,
   ...WORKSPACES_HANDLERS,
   ...CANVAS_EXTENSIONS_HANDLERS,
 ];

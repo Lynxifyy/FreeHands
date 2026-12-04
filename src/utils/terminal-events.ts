@@ -4,7 +4,12 @@ import {
   isExecuteBashObservationEvent,
 } from "#/types/agent-server/type-guards";
 
-export type TerminalCommandType = "input" | "output" | "running";
+export type TerminalCommandType =
+  | "input"
+  | "output"
+  | "running"
+  | "error"
+  | "raw";
 
 export interface TerminalCommand {
   content: string;
@@ -54,11 +59,17 @@ export const deriveTerminalCommands = (
     }
 
     const { observation } = event;
+    const stillRunning = isStillRunning(
+      observation.exit_code,
+      observation.timeout,
+    );
     commands.push({
       content: observationText(event),
-      type: isStillRunning(observation.exit_code, observation.timeout)
+      type: stillRunning
         ? "running"
-        : "output",
+        : observation.exit_code == null || observation.exit_code === 0
+          ? "output"
+          : "error",
     });
   }
 

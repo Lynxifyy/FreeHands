@@ -436,7 +436,10 @@ describe("MetaLlmSettingsView", () => {
     const user = userEvent.setup();
     // A router already exists (and is active), so this is not a 0 → 1 create.
     vi.mocked(useMetaProfilesHook.useMetaProfiles).mockReturnValue({
-      data: { meta_profiles: mockMetaProfiles, active_meta_profile: "balanced" },
+      data: {
+        meta_profiles: mockMetaProfiles,
+        active_meta_profile: "balanced",
+      },
       isLoading: false,
       error: null,
     } as unknown as ReturnType<typeof useMetaProfilesHook.useMetaProfiles>);

@@ -31,7 +31,11 @@ export interface MCPServerConfig {
 export type MCPTestToolCall = AgentServerMCPToolCall;
 export type MCPTestToolResult = AgentServerMCPToolCallResult;
 
-export type ExtendedMCPTestFailureKind = MCPTestFailureKind | "credentials";
+export type ExtendedMCPTestFailureKind =
+  | MCPTestFailureKind
+  | "credentials"
+  | "invalid_config"
+  | "popup_blocked";
 
 type GeneratedMCPTestSuccess = Extract<
   AgentServerMCPTestResponse,

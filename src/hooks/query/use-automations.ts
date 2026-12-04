@@ -98,7 +98,7 @@ export function useAutomationDrafts(options: UseAutomationDraftsOptions = {}) {
         throw error;
       }
     },
-    staleTime: 0,
+    staleTime: 30_000,
     enabled: enabled && !deploymentCapabilities.isLoading,
   });
 }
@@ -131,7 +131,10 @@ export function useAutomations(options: UseAutomationsOptions = {}) {
       return nextOffset < lastPage.total ? nextOffset : undefined;
     },
     select: joinAutomationPages,
-    staleTime: 0,
+    staleTime: 30_000,
+    // Automations can be created by an agent while the user is elsewhere in
+    // the app; a remount must surface them without waiting for staleness.
+    refetchOnMount: "always",
     // A new filter keeps the last list on screen until its first page lands;
     // another backend or org starts empty, so its list never shows foreign rows.
     placeholderData: (previousData, previousQuery) => {

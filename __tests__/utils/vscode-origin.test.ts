@@ -75,9 +75,19 @@ describe("isVSCodeUrlServedByOrigin", () => {
     ).toBe(false);
   });
 
-  it("rejects a cross-origin URL", () => {
+  it("rejects a cross-origin URL unless the backend advertises that origin", () => {
     expect(
       isVSCodeUrlServedByOrigin("http://elsewhere.test/vscode/", "/vscode"),
+    ).toBe(false);
+    expect(
+      isVSCodeUrlServedByOrigin("http://elsewhere.test/vscode/", "/vscode", {
+        allowedOrigins: ["http://elsewhere.test"],
+      }),
+    ).toBe(true);
+    expect(
+      isVSCodeUrlServedByOrigin("http://elsewhere.test/vscode/", "/vscode", {
+        allowedOrigins: ["http://other.test"],
+      }),
     ).toBe(false);
   });
 

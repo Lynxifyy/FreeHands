@@ -157,6 +157,7 @@ describe("Commits Tab", () => {
         conversation.session_api_key,
         "/workspace/project",
         sha,
+        "c1",
       ),
     );
     expect(await screen.findByText("doomed.txt")).toBeInTheDocument();

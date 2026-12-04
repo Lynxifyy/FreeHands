@@ -627,6 +627,7 @@ describe("Conversation websocket behavior", () => {
     historyCapture.result.data = undefined;
     historyCapture.result.isPending = true;
     const view = renderProvider();
+    useEventStore.getState().clearEventsForConversation("conv-main");
     expect(socketCapture.mainUrl).toBe("");
 
     const latest = makeMessageEvent("07", "assistant", ["fresh tail"]);
@@ -1067,7 +1068,7 @@ describe("Conversation websocket behavior", () => {
     );
   });
 
-  it("routes main-conversation events to their user-visible stores", () => {
+  it("routes main-conversation events to their user-visible stores", async () => {
     const consumeMatchingPendingMessage = vi.spyOn(
       useOptimisticUserMessageStore.getState(),
       "consumeMatchingPendingMessage",
@@ -1173,6 +1174,7 @@ describe("Conversation websocket behavior", () => {
       type: "input",
       content: "pwd",
     });
+    await new Promise((resolve) => setTimeout(resolve, 600));
     expect(invalidateQueries).toHaveBeenCalledWith(
       { queryKey: ["file_changes", "conv-main"] },
       { cancelRefetch: false },
@@ -1610,11 +1612,10 @@ describe("Conversation websocket behavior", () => {
       subConversations: [makeSubConversation()],
       subConversationIds: ["conv-planning"],
     });
-
-    dispatchPlanning({ type: "history-envelope" });
-    dispatchPlanning({ type: "history-envelope" });
+    dispatchPlanning(makeMessageEvent("35", "assistant", ["first"]));
+    dispatchPlanning(makeMessageEvent("36", "assistant", ["second"]));
     expect(screen.getByTestId("loading-history")).toHaveTextContent("true");
-    expect(useEventStore.getState().events).toEqual([]);
+    expect(useEventStore.getState().events).toHaveLength(2);
 
     await act(async () => {
       await planningOptions().onOpen?.(new Event("open"));
@@ -1993,7 +1994,7 @@ describe("Conversation websocket behavior", () => {
     });
   });
 
-  it("routes planning-agent events to the shared conversation experience", () => {
+  it("routes planning-agent events to the shared conversation experience", async () => {
     const consumeMatchingPendingMessage = vi.spyOn(
       useOptimisticUserMessageStore.getState(),
       "consumeMatchingPendingMessage",
@@ -2096,6 +2097,7 @@ describe("Conversation websocket behavior", () => {
       type: "input",
       content: "cat PLAN.md",
     });
+    await new Promise((resolve) => setTimeout(resolve, 600));
     expect(invalidateQueries).toHaveBeenCalledWith(
       { queryKey: ["file_changes", "conv-planning"] },
       { cancelRefetch: false },

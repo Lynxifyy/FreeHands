@@ -167,14 +167,24 @@ class AgentServerGitService {
     sessionApiKey: string | null | undefined,
     path: string,
     limit = 50,
+    conversationId?: string,
   ): Promise<GitCommitsPage | null> {
     try {
-      const page = await getFromRuntime<AgentServerGitCommitsPage>(
-        conversationUrl,
-        sessionApiKey,
-        "/api/git/commits",
-        { path, limit: String(limit) },
-      );
+      const page =
+        getActiveBackend().backend.kind === "cloud" && conversationId
+          ? await callCloudProxy<AgentServerGitCommitsPage>({
+              backend: getActiveBackend().backend,
+              method: "GET",
+              path: `/api/v1/app-conversations/${conversationId}/git/commits?${new URLSearchParams(
+                { path: toAbsoluteRuntimePath(path), limit: String(limit) },
+              ).toString()}`,
+            })
+          : await getFromRuntime<AgentServerGitCommitsPage>(
+              conversationUrl,
+              sessionApiKey,
+              "/api/git/commits",
+              { path, limit: String(limit) },
+            );
       return {
         commits: (page?.commits ?? []).map((commit) => ({
           sha: commit.sha,
@@ -197,13 +207,25 @@ class AgentServerGitService {
     sessionApiKey: string | null | undefined,
     path: string,
     sha: string,
+    conversationId?: string,
   ): Promise<GitChange[]> {
-    const changes = await getFromRuntime<AgentServerGitChange[]>(
-      conversationUrl,
-      sessionApiKey,
-      `/api/git/commits/${encodeURIComponent(sha)}/changes`,
-      { path },
-    );
+    const changes =
+      getActiveBackend().backend.kind === "cloud" && conversationId
+        ? await callCloudProxy<AgentServerGitChange[]>({
+            backend: getActiveBackend().backend,
+            method: "GET",
+            path: `/api/v1/app-conversations/${conversationId}/git/commits/${encodeURIComponent(
+              sha,
+            )}/changes?${new URLSearchParams({
+              path: toAbsoluteRuntimePath(path),
+            }).toString()}`,
+          })
+        : await getFromRuntime<AgentServerGitChange[]>(
+            conversationUrl,
+            sessionApiKey,
+            `/api/git/commits/${encodeURIComponent(sha)}/changes`,
+            { path },
+          );
 
     if (!Array.isArray(changes)) {
       throw new Error(
@@ -231,9 +253,22 @@ class AgentServerGitService {
     if (commit) {
       // Per-commit diff: both sides come from git objects on the server,
       // so files the commit deleted still render.
-      const commitDiff = await getFromRuntime<
-        GitChangeDiff & { diff?: string }
-      >(conversationUrl, sessionApiKey, "/api/git/diff", { path, commit });
+      const active = getActiveBackend().backend;
+      const commitDiff =
+        active.kind === "cloud" && conversationId
+          ? await callCloudProxy<GitChangeDiff & { diff?: string }>({
+              backend: active,
+              method: "GET",
+              path: `/api/v1/app-conversations/${conversationId}/git/diff?${new URLSearchParams(
+                { path: toAbsoluteRuntimePath(path), commit },
+              ).toString()}`,
+            })
+          : await getFromRuntime<GitChangeDiff & { diff?: string }>(
+              conversationUrl,
+              sessionApiKey,
+              "/api/git/diff",
+              { path, commit },
+            );
       return {
         modified: commitDiff?.modified ?? "",
         original: commitDiff?.original ?? "",

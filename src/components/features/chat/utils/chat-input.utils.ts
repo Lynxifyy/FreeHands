@@ -2,6 +2,7 @@
  * Utility functions for chat input component
  */
 /* eslint-disable no-param-reassign */
+import { getAttachmentId } from "#/utils/attachment-id";
 
 const CLIPBOARD_IMAGE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -34,14 +35,14 @@ export function normalizePastedFile(file: File): File {
 
 export function partitionImagesForUpload(
   images: File[],
-  markedUploadAsFileNames: readonly string[],
+  markedUploadAsFileIds: readonly string[],
 ): { imagesToEmbed: File[]; imagesAsFiles: File[] } {
-  const marked = new Set(markedUploadAsFileNames);
+  const marked = new Set(markedUploadAsFileIds);
   const imagesToEmbed: File[] = [];
   const imagesAsFiles: File[] = [];
 
   for (const image of images) {
-    if (marked.has(image.name)) {
+    if (marked.has(getAttachmentId(image)) || marked.has(image.name)) {
       imagesAsFiles.push(image);
     } else {
       imagesToEmbed.push(image);

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UploadedFiles } from "./uploaded-files";
+import { getAttachmentId } from "#/utils/attachment-id";
 
 const mockUseConversationStore = vi.hoisted(() => vi.fn());
 
@@ -178,10 +179,12 @@ describe("UploadedFiles", () => {
   });
 
   it("renders image status and forwards remove and toggle actions", () => {
+    const diagram = new File([], "diagram.png");
+    const photo = new File([], "photo.jpg");
     setStore({
-      images: [new File([], "diagram.png"), new File([], "photo.jpg")],
+      images: [diagram, photo],
       loadingImages: ["photo.jpg", "generating.png"],
-      imagesMarkedUploadAsFile: ["diagram.png", "generating.png"],
+      imagesMarkedUploadAsFile: [getAttachmentId(diagram), "generating.png"],
     });
 
     render(<UploadedFiles />);
@@ -215,7 +218,7 @@ describe("UploadedFiles", () => {
     expect(removeImage).toHaveBeenNthCalledWith(1, 0);
     expect(removeImage).toHaveBeenNthCalledWith(2, 1);
     expect(removeImage).toHaveBeenCalledTimes(2);
-    expect(toggleImageUploadAsFile).toHaveBeenNthCalledWith(1, "diagram.png");
+    expect(toggleImageUploadAsFile).toHaveBeenNthCalledWith(1, diagram);
     expect(toggleImageUploadAsFile).toHaveBeenNthCalledWith(
       2,
       "generating.png",

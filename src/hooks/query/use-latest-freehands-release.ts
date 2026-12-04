@@ -14,8 +14,11 @@ export function useLatestFreeHandsRelease({
     queryFn: ({ signal }) => fetchLatestFreeHandsRelease(signal),
     enabled,
     retry: false,
-    refetchOnWindowFocus: false,
-    staleTime: 1000 * 60 * 60,
+    // Android resumes the WebView as a window focus; re-check then so a
+    // release published while the app was backgrounded appears without a
+    // restart.
+    refetchOnWindowFocus: "always",
+    staleTime: 1000 * 60 * 15,
     meta: { disableToast: true },
   });
 }

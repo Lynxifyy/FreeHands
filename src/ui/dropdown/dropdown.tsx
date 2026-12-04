@@ -70,6 +70,8 @@ export function Dropdown({
   );
   const [inputValue, setInputValue] = useState(defaultValue?.label ?? "");
   const [searchTerm, setSearchTerm] = useState("");
+  const syncingDefaultRef = React.useRef(false);
+  const lastDefaultValueRef = React.useRef(defaultValue?.value ?? null);
 
   React.useEffect(
     () => () => {
@@ -87,6 +89,7 @@ export function Dropdown({
 
   const {
     isOpen,
+    highlightedIndex,
     selectedItem,
     selectItem,
     openMenu,
@@ -111,6 +114,7 @@ export function Dropdown({
     },
     defaultSelectedItem: defaultValue,
     onSelectedItemChange: ({ selectedItem: newSelectedItem }) => {
+      if (syncingDefaultRef.current) return;
       onChange?.(newSelectedItem ?? null);
     },
     onIsOpenChange: ({
@@ -130,6 +134,20 @@ export function Dropdown({
       }
     },
   });
+
+  // Downshift only reads `defaultSelectedItem` on mount. Parent forms often
+  // load their default asynchronously, so mirror later values into downshift
+  // without firing `onChange` as if the user had picked them.
+  React.useEffect(() => {
+    if (isOpen) return;
+    const nextDefaultValue = defaultValue?.value ?? null;
+    if (lastDefaultValueRef.current === nextDefaultValue) return;
+    lastDefaultValueRef.current = nextDefaultValue;
+    syncingDefaultRef.current = true;
+    selectItem(defaultValue ?? null);
+    syncingDefaultRef.current = false;
+    setInputValue(defaultValue?.label ?? "");
+  }, [defaultValue, isOpen, selectItem]);
 
   const isDisabled = loading || disabled;
 
@@ -237,6 +255,7 @@ export function Dropdown({
       )}
       <DropdownMenu
         isOpen={isOpen}
+        highlightedIndex={highlightedIndex}
         filteredOptions={filteredOptions}
         selectedItem={selectedItem}
         emptyMessage={emptyMessage}

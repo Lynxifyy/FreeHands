@@ -15,7 +15,7 @@ export function FileList({ files, onRemove }: FileListProps) {
     >
       {files.map((f, index) => (
         <FileItem
-          key={index}
+          key={`${f}-${index}`}
           filename={f}
           onRemove={onRemove ? () => onRemove?.(index) : undefined}
         />

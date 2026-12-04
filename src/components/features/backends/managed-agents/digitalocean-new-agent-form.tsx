@@ -129,7 +129,6 @@ export function DigitalOceanNewAgentForm({
             onSelectionChange={(key) =>
               setSizeKey(key === null ? DEFAULT_SIZE_KEY : String(key))
             }
-            onInputChange={() => {}}
             isClearable={false}
             allowsCustomValue={false}
             isDisabled={isCreating}

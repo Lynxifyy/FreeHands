@@ -6,10 +6,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useLoadOlderEvents } from "#/hooks/use-load-older-events";
 import EventService from "#/api/event-service/event-service.api";
 import { useUserConversation } from "#/hooks/query/use-user-conversation";
-import { useConversationHistory } from "#/hooks/query/use-conversation-history";
+import {
+  useConversationHistory,
+  INITIAL_HISTORY_PAGE_SIZE,
+} from "#/hooks/query/use-conversation-history";
 import { useEventStore } from "#/stores/use-event-store";
 import { useModelStore } from "#/stores/model-store";
-import { INITIAL_HISTORY_PAGE_SIZE } from "#/hooks/query/use-conversation-history";
 import type { Conversation } from "#/api/open-hands.types";
 import type { OpenHandsEvent } from "#/types/agent-server/core";
 import type { EventSearchPage } from "#/api/event-service/event-service.types";
@@ -144,8 +146,10 @@ describe("useLoadOlderEvents", () => {
         children,
       );
 
-    // Reset event store between tests so prior tests don't leak state.
+    // Reset the store (including the per-conversation cache) between tests,
+    // then restore the legacy default conversation the older tests seed into.
     act(() => {
+      useEventStore.getState().clearEvents();
       useEventStore.getState().clearEventsForConversation("conv-1");
       useModelStore.getState().clearAll();
     });
@@ -404,7 +408,10 @@ describe("useLoadOlderEvents", () => {
       await load;
     });
 
+    // The cached first visit is restored on return (see the per-conversation
+    // event cache), but the stale older page must not be merged.
     expect(useEventStore.getState().events.map((event) => event.id)).toEqual([
+      "evt-a-first-visit",
       "evt-a-second-visit",
     ]);
   });

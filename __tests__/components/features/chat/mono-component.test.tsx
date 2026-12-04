@@ -1,7 +1,6 @@
 import { render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { MonoComponent } from "#/components/features/chat/mono-component";
-import EventLogger from "#/utils/event-logger";
 
 const getMonoElement = (container: HTMLElement): HTMLElement => {
   const element = container.querySelector("strong");
@@ -10,10 +9,6 @@ const getMonoElement = (container: HTMLElement): HTMLElement => {
   }
   return element;
 };
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe("MonoComponent", () => {
   it("decodes HTML entities as inert monospace text", () => {
@@ -53,25 +48,10 @@ describe("MonoComponent", () => {
     expect(child).toHaveTextContent("unchanged");
   });
 
-  it("logs decoding failures and preserves the original string", () => {
-    const originalCreateElement = document.createElement.bind(document);
-    vi.spyOn(document, "createElement").mockImplementation(((
-      tagName: string,
-      options?: ElementCreationOptions,
-    ) => {
-      if (tagName === "textarea") {
-        throw new Error("decode failed");
-      }
-      return originalCreateElement(tagName, options);
-    }) as typeof document.createElement);
-    const error = vi.spyOn(EventLogger, "error").mockImplementation(() => {});
-
-    const { container } = render(<MonoComponent>{"&amp;"}</MonoComponent>);
+  it("leaves unknown entities intact", () => {
+    const { container } = render(<MonoComponent>{"&bogus;"}</MonoComponent>);
 
     const mono = getMonoElement(container);
-    expect(mono).toHaveClass("font-mono");
-    expect(mono.textContent).toBe("&amp;");
-    expect(error).toHaveBeenCalledOnce();
-    expect(error).toHaveBeenCalledWith("Error: decode failed");
+    expect(mono.textContent).toBe("&bogus;");
   });
 });

@@ -41,9 +41,9 @@ const initializeI18n = (instance: I18nInstance) => {
       .use(initReactI18next)
       .init({
         fallbackLng: "en",
-        debug: import.meta.env.NODE_ENV === "development",
+        debug: import.meta.env.DEV,
         supportedLngs: AvailableLanguages.map((lang) => lang.value),
-        nonExplicitSupportedLngs: false,
+        nonExplicitSupportedLngs: true,
         ns: [OPENHANDS_I18N_NAMESPACE],
         defaultNS: OPENHANDS_I18N_NAMESPACE,
         fallbackNS: OPENHANDS_I18N_NAMESPACE,

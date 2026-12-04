@@ -525,7 +525,7 @@ describe("useWebSocket reconnection", () => {
     expect(getSocket().url).toBe("ws://acme.test/second");
   });
 
-  it("can be explicitly connected after starting without a URL", () => {
+  it("does not open an invalid socket when reconnecting without a URL", () => {
     const { result } = renderWebSocket("");
 
     act(() => result.current.disconnect());
@@ -533,9 +533,8 @@ describe("useWebSocket reconnection", () => {
     expect(result.current.isReconnecting).toBe(false);
 
     act(() => result.current.reconnect());
-    expect(BrowserWebSocketDouble.instances).toHaveLength(1);
-    expect(getSocket().url).toBe("");
-    expect(result.current.isReconnecting).toBe(true);
+    expect(BrowserWebSocketDouble.instances).toHaveLength(0);
+    expect(result.current.isReconnecting).toBe(false);
   });
 });
 

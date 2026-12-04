@@ -47,7 +47,7 @@ describe("LLMSubscriptionService", () => {
     server.use(
       http.get(`*${OPENAI_SUBSCRIPTION_MODELS_PATH}`, ({ request }) => {
         expect(request.headers.get("Accept")).toBeNull();
-        expect(request.headers.get("Content-Type")).toBe("application/json");
+        expect(request.headers.get("Content-Type")).toBeNull();
         expect(request.headers.get("X-Session-API-Key")).toBe(
           "test-session-key",
         );

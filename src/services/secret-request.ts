@@ -61,9 +61,11 @@ export async function handleRequestSecretAction(
     reason: action.reason ?? null,
   };
   const savedSecret = await findSavedSecret(request.name);
-  useSecretRequestStore.getState().enqueue(request);
   if (savedSecret) {
-    await completeSecretRequest(request, savedSecret);
+    // Report directly so the modal never flashes for an already-saved secret.
+    await completeSecretRequest(request, savedSecret, { skipQueueCheck: true });
+  } else {
+    useSecretRequestStore.getState().enqueue(request);
   }
 }
 
@@ -105,9 +107,15 @@ async function resolveResult(
 export async function completeSecretRequest(
   request: SecretRequest,
   savedSecret: CustomSecretInput | null,
+  options: { skipQueueCheck?: boolean } = {},
 ): Promise<void> {
   const store = useSecretRequestStore.getState();
-  if (!store.requests.some((r) => r.toolCallId === request.toolCallId)) return;
+  if (
+    !options.skipQueueCheck &&
+    !store.requests.some((r) => r.toolCallId === request.toolCallId)
+  ) {
+    return;
+  }
   store.dismiss(request.toolCallId);
 
   const result = await resolveResult(request, savedSecret);

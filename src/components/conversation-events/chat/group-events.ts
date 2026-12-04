@@ -90,6 +90,13 @@ export const groupEvents = (
     throw new Error("minSize must be at least 1");
   }
 
+  // Observations look up their action by id; build the index once instead of
+  // rescanning the whole history for every event (O(N²) on long sessions).
+  const actionById = new Map<string, ActionEvent>();
+  for (const candidate of allEvents) {
+    if (isActionEvent(candidate)) actionById.set(candidate.id, candidate);
+  }
+
   const items: RenderedItem[] = [];
   const emittedThoughtActionIds = new Set<string>();
   let run: { events: OpenHandsEvent[]; startIndex: number } | null = null;
@@ -112,14 +119,16 @@ export const groupEvents = (
 
   events.forEach((event, index) => {
     const correspondingAction =
-      isObservationEvent(event) || isUserRejectObservation(event)
-        ? allEvents.find(
-            (candidate): candidate is ActionEvent =>
-              isActionEvent(candidate) && candidate.id === event.action_id,
-          )
+      (isObservationEvent(event) || isUserRejectObservation(event)) &&
+      event.action_id
+        ? actionById.get(event.action_id)
         : undefined;
     if (isGroupableEvent(event, correspondingAction)) {
-      const thoughtAction = getThoughtSourceAction(event, allEvents);
+      const thoughtAction = getThoughtSourceAction(
+        event,
+        allEvents,
+        actionById,
+      );
       if (thoughtAction && !emittedThoughtActionIds.has(thoughtAction.id)) {
         flushRun();
         emittedThoughtActionIds.add(thoughtAction.id);

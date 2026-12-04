@@ -12,6 +12,7 @@ import {
   normalizePastedFile,
   partitionImagesForUpload,
 } from "#/components/features/chat/utils/chat-input.utils";
+import { getAttachmentId } from "#/utils/attachment-id";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -86,10 +87,26 @@ describe("partitionImagesForUpload", () => {
     const embed = new File(["a"], "embed.png", { type: "image/png" });
     const upload = new File(["b"], "upload.png", { type: "image/png" });
 
-    const result = partitionImagesForUpload([embed, upload], ["upload.png"]);
+    const result = partitionImagesForUpload(
+      [embed, upload],
+      [getAttachmentId(upload)],
+    );
 
     expect(result.imagesToEmbed).toEqual([embed]);
     expect(result.imagesAsFiles).toEqual([upload]);
+  });
+
+  it("keeps same-named images independent when marked by identity", () => {
+    const marked = new File(["a"], "same.png", { type: "image/png" });
+    const unmarked = new File(["b"], "same.png", { type: "image/png" });
+
+    const result = partitionImagesForUpload(
+      [marked, unmarked],
+      [getAttachmentId(marked)],
+    );
+
+    expect(result.imagesAsFiles).toEqual([marked]);
+    expect(result.imagesToEmbed).toEqual([unmarked]);
   });
 
   it("handles empty input and duplicate mark names", () => {

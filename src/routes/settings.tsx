@@ -29,10 +29,12 @@ import {
 } from "#/utils/settings-utils";
 import { SettingsSectionHeaderProvider } from "#/contexts/settings-section-header-context";
 import { getLockedCloudHost } from "#/api/agent-server-config";
+import { stripAgentCanvasBasePath } from "#/utils/base-path";
 
 export const clientLoader = async ({ request }: Route.ClientLoaderArgs) => {
   const url = new URL(request.url);
-  const { pathname } = url;
+  const pathname =
+    stripAgentCanvasBasePath(url.pathname).replace(/\/+$/, "") || "/";
 
   const config = await queryClient.fetchQuery<WebClientConfig>({
     queryKey: QUERY_KEYS.WEB_CLIENT_CONFIG,
@@ -55,6 +57,8 @@ export const clientLoader = async ({ request }: Route.ClientLoaderArgs) => {
 function SettingsScreen() {
   const { t } = useTranslation("openhands");
   const location = useLocation();
+  const pathname =
+    stripAgentCanvasBasePath(location.pathname).replace(/\/+$/, "") || "/";
   const matches = useMatches();
   const navItems = useSettingsNavItems();
   const isMobile = useBreakpoint(SETTINGS_COMPACT_MAX_WIDTH);
@@ -64,9 +68,7 @@ function SettingsScreen() {
     // Resolve from the full list, not the listed subset, so a page that is
     // reachable but unlisted still gets its own title.
     const currentItem = OSS_NAV_ITEMS.find(
-      (item) =>
-        item.to === location.pathname ||
-        location.pathname.startsWith(`${item.to}/`),
+      (item) => item.to === pathname || pathname.startsWith(`${item.to}/`),
     );
     if (currentItem) {
       return {
@@ -85,11 +87,11 @@ function SettingsScreen() {
       currentSectionTitle: "SETTINGS$TITLE",
       currentSectionSubtitle: null as string | null,
     };
-  }, [navItems, location.pathname]);
+  }, [navItems, pathname]);
 
   const routeHandle = matches.find((m) => m.pathname === location.pathname)
     ?.handle as { hideTitle?: boolean } | undefined;
-  const isMobileHub = isMobile && location.pathname === "/settings";
+  const isMobileHub = isMobile && pathname === "/settings";
   const shouldHideTitle =
     routeHandle?.hideTitle === true || isMobileHub || hideSectionHeader;
 
@@ -98,8 +100,8 @@ function SettingsScreen() {
   // Canvas settings pages are sent to Application instead (OHE-3457).
   if (
     getLockedCloudHost() !== null &&
-    location.pathname !== "/settings" &&
-    location.pathname !== LOCKED_CLOUD_SETTINGS_NAV_PATH
+    pathname !== "/settings" &&
+    pathname !== LOCKED_CLOUD_SETTINGS_NAV_PATH
   ) {
     return <Navigate to={LOCKED_CLOUD_SETTINGS_NAV_PATH} replace />;
   }

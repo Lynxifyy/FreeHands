@@ -21,6 +21,8 @@ data class AgentRuntimeState(
     val lastError: String = "",
     val framesBroadcast: Long = 0,
     val framesDropped: Long = 0,
+    val feedToken: String = "",
+    val feedPort: Int = 0,
 )
 
 /**

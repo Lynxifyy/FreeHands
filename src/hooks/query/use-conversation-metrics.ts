@@ -3,6 +3,7 @@ import AgentServerConversationService from "#/api/conversation-service/agent-ser
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { getCombinedMetrics } from "#/utils/conversation-metrics";
 import type { MetricsSnapshot } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useMainWebSocketStatus } from "#/hooks/use-unified-websocket-status";
 
 export const useConversationMetrics = (
   conversationId: string | null | undefined,
@@ -15,6 +16,7 @@ export const useConversationMetrics = (
   error: unknown;
 } => {
   const { backend } = useActiveBackend();
+  const webSocketStatus = useMainWebSocketStatus();
   const runtimeEndpointReady =
     backend.kind !== "cloud" || Boolean(conversationUrl);
 
@@ -44,7 +46,9 @@ export const useConversationMetrics = (
     enabled: enabled && !!conversationId && runtimeEndpointReady,
     staleTime: 1000 * 30,
     gcTime: 1000 * 60 * 5,
-    refetchInterval: 1000 * 30,
+    // ConversationStateUpdateEventStats over the WebSocket already feeds the
+    // same snapshot; only poll while the socket cannot deliver it.
+    refetchInterval: webSocketStatus === "OPEN" ? false : 1000 * 30,
     retry: false,
   });
 

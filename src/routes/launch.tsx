@@ -21,12 +21,20 @@ function sanitizeMessage(message: string | null): string | undefined {
   return stripped || undefined;
 }
 
+function decodeBase64Utf8(value: string): string {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 function parsePluginsFromUrl(searchParams: URLSearchParams): ParseResult {
   // Try base64 encoded plugins parameter first (production format)
   const pluginsParam = searchParams.get("plugins");
   if (pluginsParam) {
     try {
-      const decoded = atob(pluginsParam);
+      const decoded = decodeBase64Utf8(pluginsParam);
       const parsed = JSON.parse(decoded);
 
       if (!Array.isArray(parsed)) {
@@ -84,10 +92,12 @@ function parsePluginsFromUrl(searchParams: URLSearchParams): ParseResult {
 
 function ErrorDisplay({
   errorType,
+  detail,
   onGoHome,
   onTryAgain,
 }: {
   errorType: ErrorType;
+  detail?: string | null;
   onGoHome: () => void;
   onTryAgain?: () => void;
 }) {
@@ -109,6 +119,9 @@ function ErrorDisplay({
           {t(I18nKey.LAUNCH$ERROR_TITLE)}
         </h2>
         <p className="mb-6 text-text-tertiary">{errorMessages[errorType]}</p>
+        {detail ? (
+          <p className="mb-6 break-words text-sm text-red-400">{detail}</p>
+        ) : null}
         <div className="flex justify-center gap-3">
           <button
             type="button"
@@ -159,8 +172,12 @@ export default function LaunchRoute() {
         entryPoint: "launch_deeplink",
       });
       navigate(`/conversations/${result.conversation_id}`);
-    } catch {
-      setCreationError(t(I18nKey.LAUNCH$ERROR_CREATION_UNKNOWN));
+    } catch (error) {
+      setCreationError(
+        error instanceof Error && error.message
+          ? error.message
+          : t(I18nKey.LAUNCH$ERROR_CREATION_UNKNOWN),
+      );
     }
   };
 
@@ -170,7 +187,7 @@ export default function LaunchRoute() {
 
   const handleTryAgain = () => {
     setCreationError(null);
-    window.location.reload();
+    void handleStartConversation(parseResult.plugins, parseResult.message);
   };
 
   // Show error if parsing failed
@@ -185,6 +202,7 @@ export default function LaunchRoute() {
     return (
       <ErrorDisplay
         errorType="creation_failed"
+        detail={creationError}
         onGoHome={handleGoHome}
         onTryAgain={handleTryAgain}
       />

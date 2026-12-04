@@ -50,4 +50,9 @@
     <string name="freehands_accessibility_label">Free Hands agent</string>
     <string name="freehands_accessibility_summary">Lets the agent read the screen and tap for you</string>
     <string name="freehands_accessibility_description">Free Hands uses this service to read the current screen and perform taps, swipes and text entry on your behalf while an agent session is running. Turn it off at any time in Settings to stop the agent acting on the device.</string>
+    <string name="freehands_cloud_key_title">Cloud inference</string>
+    <string name="freehands_cloud_key_label">API key</string>
+    <string name="freehands_cloud_key_save">Save key</string>
+    <string name="freehands_cloud_key_saved">Saved on this device.</string>
+    <string name="freehands_feed_endpoint">Live feed: ws://127.0.0.1:%1$d/?token=%2$s</string>
 </resources>

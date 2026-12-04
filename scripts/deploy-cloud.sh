@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../deploy/cloud"
 
 if [ ! -f .env ]; then
-  echo "Missing deploy/cloud/.env — copy .env.example to .env and set FREEFHANDS_DOMAIN." >&2
+  echo "Missing deploy/cloud/.env — copy .env.example to .env and set FREEHANDS_DOMAIN." >&2
   exit 1
 fi
 

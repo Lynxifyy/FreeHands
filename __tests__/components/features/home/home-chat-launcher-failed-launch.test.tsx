@@ -8,6 +8,7 @@ import { HttpError } from "@openhands/typescript-client";
 import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
+import AcpService from "#/api/acp-service/acp-service.api";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import WorkspacesService from "#/api/workspaces-service/workspaces-service.api";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
@@ -207,6 +208,31 @@ describe("HomeChatLauncher failed launch", () => {
     );
     expect(screen.getAllByText(UNREACHABLE_MESSAGE)).toHaveLength(1);
     expect(input).toHaveTextContent(PROMPT);
+  });
+
+  it("shows only the specific Complex Code error when OpenCode is missing", async () => {
+    // Arrange — the local backend has no OpenCode binary.
+    vi.spyOn(AcpService, "getOpenCodeReadiness").mockResolvedValue({
+      installed: false,
+      authenticated: "unknown",
+      runner: null,
+    });
+    const createConversation = vi.spyOn(
+      AgentServerConversationService,
+      "createConversation",
+    );
+    const user = userEvent.setup();
+    renderLauncher();
+
+    // Act
+    await user.click(screen.getByTestId("home-launcher-mode-complex"));
+    await submitPrompt();
+
+    // Assert — the actionable OpenCode message appears once, without the
+    // generic "An error occurred" toast that used to obscure it.
+    await screen.findByText("COMPLEX_CODE$OPENCODE_MISSING");
+    expect(screen.queryByText("ERROR$GENERIC")).not.toBeInTheDocument();
+    expect(createConversation).not.toHaveBeenCalled();
   });
 
   it("names the missing MCP server in one readable toast and keeps the prompt when the launch is refused", async () => {

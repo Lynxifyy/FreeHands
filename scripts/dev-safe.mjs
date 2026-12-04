@@ -487,7 +487,10 @@ export function buildAgentServerCommand(env = process.env) {
     } else if (localLitellmVersion) {
       uvxArgs.push("--with", `litellm==${localLitellmVersion}`);
     } else {
-      uvxArgs.push("--with", `git+${LITELLM_GIT_REPO}@${DEFAULT_LITELLM_GIT_REF}`);
+      uvxArgs.push(
+        "--with",
+        `git+${LITELLM_GIT_REPO}@${DEFAULT_LITELLM_GIT_REF}`,
+      );
     }
     uvxArgs.push("agent-server");
     source = `local (${localPath})`;
@@ -540,7 +543,10 @@ export function buildAgentServerCommand(env = process.env) {
     } else if (litellmVersion) {
       uvxArgs.push("--with", `litellm==${litellmVersion}`);
     } else {
-      uvxArgs.push("--with", `git+${LITELLM_GIT_REPO}@${DEFAULT_LITELLM_GIT_REF}`);
+      uvxArgs.push(
+        "--with",
+        `git+${LITELLM_GIT_REPO}@${DEFAULT_LITELLM_GIT_REF}`,
+      );
     }
     uvxArgs.push("agent-server");
     source = gitRef ? `git (${ref})` : `git (${ref}, default)`;

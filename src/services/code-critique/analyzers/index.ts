@@ -38,12 +38,17 @@ function lineOf(content: string, index: number): number {
 }
 
 const TODO_PATTERN =
-  /\b(TODO|FIXME|XXX)\b(?![A-Za-z])|(?:^|[^\w])(?:not implemented|unimplemented|placeholder)\b/i;
+  /\b(TODO|FIXME|XXX)\b(?![A-Za-z])|(?:^|[^\w])(?:not implemented|unimplemented)\b/i;
 
 function analyzeCompleteness(input: AnalyzeInput): CritiqueIssue[] {
   const issues: CritiqueIssue[] = [];
   input.content.split("\n").forEach((text, index) => {
-    if (TODO_PATTERN.test(text)) {
+    // `placeholder="..."` is a real HTML attribute, not an unfinished stub.
+    const scannable = text.replace(
+      /\bplaceholder\s*=\s*("[^"]*"|'[^']*')/gi,
+      "",
+    );
+    if (TODO_PATTERN.test(scannable)) {
       issues.push({
         rule: "generic/todo",
         severity: "info",
@@ -240,6 +245,19 @@ function countChar(text: string, char: string): number {
   return count;
 }
 
+/** Source between `openIndex`'s brace and its matching close, or the rest. */
+function extractBraceBody(content: string, openIndex: number): string {
+  let depth = 0;
+  for (let i = openIndex; i < content.length; i += 1) {
+    if (content[i] === "{") depth += 1;
+    else if (content[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return content.slice(openIndex + 1, i);
+    }
+  }
+  return content.slice(openIndex + 1);
+}
+
 function analyzeKotlin(input: AnalyzeInput): CritiqueIssue[] {
   const issues: CritiqueIssue[] = [];
   const code = stripKotlinStringsAndComments(input.content);
@@ -260,9 +278,8 @@ function analyzeKotlin(input: AnalyzeInput): CritiqueIssue[] {
   }
 
   const usesCompose = /@Composable|setContent\s*\{/.test(input.content);
-  const usesComposeImport = /^import\s+androidx\.compose\./m.test(
-    input.content,
-  );
+  const usesComposeImport =
+    /^import\s+(?:androidx|org\.jetbrains)\.compose\./m.test(input.content);
   if (usesCompose && !usesComposeImport) {
     issues.push({
       rule: "kotlin/missing-compose-import",
@@ -288,8 +305,8 @@ function analyzeKotlin(input: AnalyzeInput): CritiqueIssue[] {
     const annotationBlock =
       /(?:^|\n)((?:[ \t]*@[\w.]+(?:\([^)]*\))?[ \t]*\r?\n\s*)+)$/.exec(before);
     const hasAnnotation = /@Composable\b/.test(annotationBlock?.[1] ?? "");
-    const end = match.index + match[0].length;
-    const body = input.content.slice(end, end + 400);
+    const openBrace = match.index + match[0].lastIndexOf("{");
+    const body = extractBraceBody(input.content, openBrace);
     if (!hasAnnotation && composableCall.test(body)) {
       issues.push({
         rule: "kotlin/composable-without-annotation",

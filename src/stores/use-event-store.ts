@@ -43,17 +43,19 @@ const compareEventsByTimestamp = (a: OHEvent, b: OHEvent): number => {
  * Returns true if the new event's timestamp is earlier than the last event's timestamp.
  */
 const needsSorting = (events: OHEvent[], newEvent: OHEvent): boolean => {
-  if (events.length === 0) return false;
-
-  const lastEvent = events[events.length - 1];
-  const lastTimestamp = getEventTimestamp(lastEvent);
   const newTimestamp = getEventTimestamp(newEvent);
+  if (!newTimestamp) return false;
 
-  // If either event doesn't have a timestamp, don't sort
-  if (!lastTimestamp || !newTimestamp) return false;
-
-  // Sort needed if new event's timestamp is earlier than last event's timestamp
-  return newTimestamp < lastTimestamp;
+  // The tail may be a timestamp-less streaming slot; scan back to the last
+  // event that actually has one instead of giving up and appending out of
+  // order.
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const lastTimestamp = getEventTimestamp(events[index]);
+    if (lastTimestamp) {
+      return newTimestamp < lastTimestamp;
+    }
+  }
+  return false;
 };
 
 export interface EventState {
@@ -153,6 +155,35 @@ const applyAddEvent = (state: EventState, event: OHEvent): EventState => {
   return sortEventState(next);
 };
 
+interface CachedConversationEvents {
+  events: OHEvent[];
+  eventIds: Set<string | number>;
+  uiEvents: OHEvent[];
+}
+
+// Keep a few recently viewed conversations in memory so switching back is
+// instant instead of forcing a full REST refetch. Insertion order is the LRU
+// order (Map preserves it); the oldest entry is evicted past the cap.
+const MAX_CACHED_CONVERSATIONS = 5;
+const conversationEventCache = new Map<string, CachedConversationEvents>();
+
+const cacheConversationEvents = (
+  conversationId: string,
+  state: Pick<EventState, "events" | "eventIds" | "uiEvents">,
+) => {
+  conversationEventCache.delete(conversationId);
+  conversationEventCache.set(conversationId, {
+    events: state.events,
+    eventIds: state.eventIds,
+    uiEvents: state.uiEvents,
+  });
+  while (conversationEventCache.size > MAX_CACHED_CONVERSATIONS) {
+    const oldest = conversationEventCache.keys().next().value;
+    if (oldest === undefined) break;
+    conversationEventCache.delete(oldest);
+  }
+};
+
 export const useEventStore = create<EventState>()((set) => ({
   events: [],
   eventIds: new Set(),
@@ -203,19 +234,42 @@ export const useEventStore = create<EventState>()((set) => ({
       return needsSort ? sortEventState(next) : next;
     }),
   clearEvents: () =>
-    set(() => ({
-      events: [],
-      eventIds: new Set(),
-      uiEvents: [],
-      loadedConversationId: null,
-    })),
+    set(() => {
+      conversationEventCache.clear();
+      return {
+        events: [],
+        eventIds: new Set(),
+        uiEvents: [],
+        loadedConversationId: null,
+      };
+    }),
   clearEventsForConversation: (conversationId: string | null) =>
-    set(() => ({
-      events: [],
-      eventIds: new Set(),
-      uiEvents: [],
-      loadedConversationId: conversationId,
-    })),
+    set((state) => {
+      if (
+        state.loadedConversationId &&
+        state.loadedConversationId !== conversationId
+      ) {
+        cacheConversationEvents(state.loadedConversationId, state);
+      }
+      const cached = conversationId
+        ? conversationEventCache.get(conversationId)
+        : undefined;
+      if (cached) {
+        conversationEventCache.delete(conversationId!);
+        return {
+          events: cached.events,
+          eventIds: cached.eventIds,
+          uiEvents: cached.uiEvents,
+          loadedConversationId: conversationId,
+        };
+      }
+      return {
+        events: [],
+        eventIds: new Set(),
+        uiEvents: [],
+        loadedConversationId: conversationId,
+      };
+    }),
   openStreamingSlot: (frame: ItemStartedFrame, meta: StreamingSlotMeta = {}) =>
     set((state) => {
       // Symmetric with `appendStreamingDeltas`: the durable event being in

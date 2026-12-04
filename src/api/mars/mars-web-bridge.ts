@@ -19,11 +19,16 @@
  * itself on the proxied REST calls and the WebSocket upgrade.
  */
 
-import { getAgentServerHeaders } from "#/api/agent-server-config";
+import {
+  getAgentServerHeaders,
+  getAgentServerSessionApiKey,
+} from "#/api/agent-server-config";
+import { getEffectiveLocalBackend } from "#/api/backend-registry/active-store";
+import { buildAgentCanvasPath } from "#/utils/base-path";
 import type { MarsBridge } from "./mars-tunnel-backend";
 
-export const MARS_WEB_HEALTH_PATH = "/mars/health";
-const RPC_PREFIX = "/mars/rpc/";
+export const MARS_WEB_HEALTH_PATH = buildAgentCanvasPath("/mars/health");
+const RPC_PREFIX = buildAgentCanvasPath("/mars/rpc/");
 const PROBE_TIMEOUT_MS = 1_500;
 
 interface RpcEnvelope<T> {
@@ -42,6 +47,12 @@ export class MarsWebBridgeError extends Error {
   }
 }
 
+function marsSessionHeaders(): Record<string, string> {
+  const key =
+    getEffectiveLocalBackend()?.apiKey ?? getAgentServerSessionApiKey();
+  return key ? { "X-Session-API-Key": key } : getAgentServerHeaders();
+}
+
 async function rpc<T>(
   baseUrl: string,
   method: string,
@@ -52,7 +63,7 @@ async function rpc<T>(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...getAgentServerHeaders(),
+      ...marsSessionHeaders(),
     },
     body: JSON.stringify({ args }),
   });

@@ -25,6 +25,7 @@ const REVOKE_URL = "https://cloud.digitalocean.com/v1/oauth/revoke";
  */
 export const OAUTH_REDIRECT_PORT = 53682;
 export const OAUTH_REDIRECT_URI = `http://127.0.0.1:${OAUTH_REDIRECT_PORT}/callback`;
+const OAUTH_REDIRECT_ORIGIN = new URL(OAUTH_REDIRECT_URI).origin;
 
 /** Permissions the edge enforces on `/v2/agents/*` for MARS. */
 export const OAUTH_SCOPES = [
@@ -72,10 +73,10 @@ const RELAY_PAGE = `<!doctype html>
         body: fragment,
       }).then(function () {
         document.getElementById("title").textContent = "Signed in to DigitalOcean";
-        document.getElementById("detail").textContent = "You can close this tab and return to OpenHands.";
+        document.getElementById("detail").textContent = "You can close this tab and return to FreeHands.";
       }).catch(function () {
         document.getElementById("title").textContent = "Sign-in could not be completed";
-        document.getElementById("detail").textContent = "Return to OpenHands and try again, or use a personal access token.";
+        document.getElementById("detail").textContent = "Return to FreeHands and try again, or use a personal access token.";
       });
     })();
   </script>
@@ -167,12 +168,32 @@ export async function signInWithDigitalOcean({
       const { pathname } = new URL(req.url, OAUTH_REDIRECT_URI);
 
       if (req.method === "GET" && pathname === CALLBACK_PATH) {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy":
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        });
         res.end(RELAY_PAGE);
         return;
       }
 
       if (req.method === "POST" && pathname === RELAY_PATH) {
+        const origin = req.headers.origin;
+        const fetchSite = req.headers["sec-fetch-site"];
+        if (
+          (origin !== undefined && origin !== OAUTH_REDIRECT_ORIGIN) ||
+          (fetchSite !== undefined && fetchSite !== "same-origin")
+        ) {
+          // Wait for the body to drain before replying, otherwise Node resets
+          // the socket and the browser sees a network error instead of 403.
+          req.on("data", () => {});
+          req.on("end", () => {
+            res.writeHead(403, { "Cache-Control": "no-store" }).end();
+          });
+          return;
+        }
         let fragment;
         try {
           fragment = (
@@ -184,7 +205,7 @@ export async function signInWithDigitalOcean({
         }
         try {
           const parsed = parseImplicitGrant(fragment, state);
-          res.writeHead(204).end();
+          res.writeHead(204, { "Cache-Control": "no-store" }).end();
           resolve(parsed);
         } catch (error) {
           res.writeHead(400).end();

@@ -3,11 +3,13 @@ import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useUserConversation } from "./use-user-conversation";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
 import { isExecutionActive } from "#/utils/status";
+import { useMainWebSocketStatus } from "#/hooks/use-unified-websocket-status";
 
 export const useActiveConversation = () => {
   // Optional: the chat input renders on the home page too (no conversation
   // route yet). The user-conversation query is gated on a real id below.
   const { conversationId } = useOptionalConversationId();
+  const webSocketStatus = useMainWebSocketStatus();
 
   // Task polling is handled by useTaskPolling hook
   const isTaskId = !!conversationId && conversationId.startsWith("task-");
@@ -29,6 +31,11 @@ export const useActiveConversation = () => {
           (!data.title && isExecutionActive(data.execution_status)))
       ) {
         return 3000;
+      }
+      // The live WebSocket already streams execution/title updates; once it
+      // is healthy a 30 s REST poll is pure overhead.
+      if (webSocketStatus === "OPEN" && data?.title) {
+        return false;
       }
       return 30000;
     },

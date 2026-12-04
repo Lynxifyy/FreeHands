@@ -138,6 +138,8 @@ config:
   # When empty, the entrypoint falls back to SQLite on the PVC.
   # automationDbUrl: "postgresql+asyncpg://user:pass@host/db"
   automationDbUrl: ""
+  # Mount the UI and APIs under this path (must match the ingress path).
+  basePath: "/"
   # Extra environment variables to pass through to the container.
   # Each entry is `{ name: ..., value: ... }` or `{ name: ..., valueFrom: ... }`.
   extraEnv: []
@@ -177,11 +179,15 @@ podSecurityContext:
   runAsUser: 10001
   runAsGroup: 10001
 
-securityContext: {}
-  # capabilities:
-  #   drop: [ALL]
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
   # readOnlyRootFilesystem: false
-  # allowPrivilegeEscalation: false
 
 resources:
   requests:

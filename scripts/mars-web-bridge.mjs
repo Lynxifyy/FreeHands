@@ -58,6 +58,7 @@ const HEALTH_PATH = `${MARS_WEB_PREFIX}/health`;
 const RPC_PREFIX = `${MARS_WEB_PREFIX}/rpc/`;
 const SESSIONS_PREFIX = `${MARS_WEB_PREFIX}/sessions/`;
 
+const MAX_RPC_ARGS = 16;
 const RPC_BODY_LIMIT_BYTES = 64 * 1024;
 /** Past this a JSON body streams through untouched rather than being rewritten. */
 const JSON_REWRITE_LIMIT_BYTES = 8 * 1024 * 1024;
@@ -134,6 +135,7 @@ export function mountMarsWebBridge({
   env = process.env,
   host = DEFAULT_BIND_HOST,
   sessionApiKey = null,
+  basePath = "/",
   log = (message) => console.warn(`[mars-web] ${message}`),
   debug = (message) => console.debug(`[mars-web] ${message}`),
 } = {}) {
@@ -147,7 +149,7 @@ export function mountMarsWebBridge({
     return null;
   }
   if (!key) debug("no key configured; /mars/* is open to local callers only");
-  return createMarsWebBridge({ env, host, key });
+  return createMarsWebBridge({ env, host, key, basePath });
 }
 
 const MARS_WEB_OFF = new Set(["0", "false", "off", "no"]);
@@ -201,10 +203,12 @@ function requestHostname(req) {
 }
 
 /** `http://host[:port]` of the request as the browser sees it. */
-function requestOrigin(req) {
-  // Only trust a forwarded scheme we can actually build a URL from; a value
-  // like `javascript:` would otherwise become part of an iframe/link URL.
-  const forwarded = req.headers["x-forwarded-proto"]?.split(",")[0].trim();
+function requestOrigin(req, trustProxy) {
+  // Forwarded headers are client-controlled unless a trusted proxy set them.
+  // Only a trusted `https` value is used; anything else stays plain http.
+  const forwarded = trustProxy
+    ? req.headers["x-forwarded-proto"]?.split(",")[0].trim()
+    : undefined;
   const proto = forwarded === "https" ? "https" : "http";
   const host = req.headers.host;
   // Reject a Host header that is not a plain host[:port] (IPv6 brackets
@@ -215,8 +219,8 @@ function requestOrigin(req) {
   return `${proto}://${host}`;
 }
 
-function sessionProxyBase(req, sessionId) {
-  return `${requestOrigin(req)}${SESSIONS_PREFIX}${encodeURIComponent(sessionId)}`;
+function sessionProxyBase(req, sessionId, trustProxy, mountPrefix = "") {
+  return `${requestOrigin(req, trustProxy)}${mountPrefix}${SESSIONS_PREFIX}${encodeURIComponent(sessionId)}`;
 }
 
 /**
@@ -338,6 +342,8 @@ export function createMarsWebBridge({
   env = process.env,
   host = DEFAULT_BIND_HOST,
   key = null,
+  basePath = "/",
+  trustProxy = env.TRUST_PROXY === "1",
   log = (message, error) => console.warn(`[mars-web] ${message}`, error ?? ""),
 } = {}) {
   // No userDataPath: credentials stay in this process's memory.
@@ -359,6 +365,9 @@ export function createMarsWebBridge({
     timeout: 0,
     proxyTimeout: 0,
     xfwd: false,
+    // The agent-server answers on its own host, so present that Host upstream.
+    // URLs in its JSON are rewritten to the session proxy below.
+    changeOrigin: true,
     errorBody: (message) => ({
       contentType: "application/json",
       body: JSON.stringify({
@@ -367,6 +376,9 @@ export function createMarsWebBridge({
     }),
     onProxySocket: track,
   });
+  const mountPrefix =
+    basePath && basePath !== "/" ? basePath.replace(/\/+$/, "") : "";
+  const mountedPrefix = `${mountPrefix}${MARS_WEB_PREFIX}`;
   /** Per-process cookie value handed to requests that presented the key. */
   const cookieToken = randomBytes(32).toString("hex");
 
@@ -388,14 +400,17 @@ export function createMarsWebBridge({
   }
 
   function cookieHeader() {
-    return `${AUTH_COOKIE}=${cookieToken}; HttpOnly; SameSite=Strict; Path=${MARS_WEB_PREFIX}`;
+    return `${AUTH_COOKIE}=${cookieToken}; HttpOnly; SameSite=Strict; Path=${mountedPrefix}`;
   }
 
-  if (env.MARS_TOKEN) {
-    bridge
-      .savePat({ token: env.MARS_TOKEN, label: "MARS_TOKEN" })
-      .catch((error) => log("MARS_TOKEN was not accepted", error));
-  }
+  // RPC waits for the startup token so the first call never races the seed.
+  const tokenSeeded = env.MARS_TOKEN
+    ? bridge
+        .savePat({ token: env.MARS_TOKEN, label: "MARS_TOKEN" })
+        .catch((error) => {
+          log("MARS_TOKEN was not accepted", error);
+        })
+    : Promise.resolve();
 
   /**
    * Methods that differ from the bridge's own, called with the request
@@ -409,12 +424,21 @@ export function createMarsWebBridge({
     async openTunnel(req, params) {
       const status = await bridge.openTunnel(params);
       return status?.host
-        ? { ...status, host: sessionProxyBase(req, status.sessionId) }
+        ? {
+            ...status,
+            host: sessionProxyBase(
+              req,
+              status.sessionId,
+              trustProxy,
+              mountPrefix,
+            ),
+          }
         : status;
     },
   };
 
   async function handleRpc(req, res, method) {
+    await tokenSeeded;
     if (req.method !== "POST") {
       writeJson(res, 405, { error: { message: "use POST" } });
       return;
@@ -426,7 +450,15 @@ export function createMarsWebBridge({
     let args;
     try {
       const body = await readJsonBody(req, RPC_BODY_LIMIT_BYTES);
-      args = Array.isArray(body.args) ? body.args : [];
+      if (body.args !== undefined && !Array.isArray(body.args)) {
+        writeJson(res, 400, { error: { message: "args must be an array" } });
+        return;
+      }
+      args = body.args ?? [];
+      if (args.length > MAX_RPC_ARGS) {
+        writeJson(res, 400, { error: { message: "too many args" } });
+        return;
+      }
     } catch (error) {
       writeJson(res, 400, { error: { message: error.message } });
       return;
@@ -467,7 +499,7 @@ export function createMarsWebBridge({
       });
       return;
     }
-    const proxyBase = sessionProxyBase(req, sessionId);
+    const proxyBase = sessionProxyBase(req, sessionId, trustProxy, mountPrefix);
     toUpstreamRequest(req, path);
     proxy.proxyHttp(req, res, target, {
       // Responses are read as UTF-8 for the URL rewrite; a compressed body
@@ -497,8 +529,12 @@ export function createMarsWebBridge({
 
     /** @returns {boolean} true when the request was a MARS request and handled */
     handleHttp(req, res) {
-      const url = req.url ?? "/";
-      if (!url.startsWith(`${MARS_WEB_PREFIX}/`)) return false;
+      let url = req.url ?? "/";
+      if (mountPrefix) {
+        if (!url.startsWith(`${mountedPrefix}/`)) return false;
+        url = url.slice(mountPrefix.length);
+        req.url = url;
+      } else if (!url.startsWith(`${MARS_WEB_PREFIX}/`)) return false;
       if (isCrossOrigin(req) || isForeignHost(req, host)) {
         writeJson(res, 403, {
           error: { message: "cross-origin request refused" },
@@ -539,8 +575,12 @@ export function createMarsWebBridge({
 
     /** @returns {boolean} true when the upgrade was a MARS request and handled */
     handleUpgrade(req, socket, head) {
-      const url = req.url ?? "/";
-      if (!url.startsWith(`${MARS_WEB_PREFIX}/`)) return false;
+      let url = req.url ?? "/";
+      if (mountPrefix) {
+        if (!url.startsWith(`${mountedPrefix}/`)) return false;
+        url = url.slice(mountPrefix.length);
+        req.url = url;
+      } else if (!url.startsWith(`${MARS_WEB_PREFIX}/`)) return false;
       if (isCrossOrigin(req) || isForeignHost(req, host)) {
         socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
         return true;

@@ -153,8 +153,8 @@ describe("ApiKeyEntryScreen", () => {
     expect(submit).not.toBeDisabled();
   });
 
-  // @spec — Valid key: validates against GET /api/settings, persists, reloads
-  it("validates the key before persisting and reloading", async () => {
+  // @spec — Valid key: validates against GET /api/settings and persists
+  it("validates the key before persisting without a page reload", async () => {
     getSettingsMock.mockResolvedValueOnce({ llm_model: "test" });
 
     renderScreen();
@@ -173,8 +173,12 @@ describe("ApiKeyEntryScreen", () => {
     );
     expect(stored[0].apiKey).toBe("correct-key");
 
-    // Page reloaded
-    expect(reloadMock).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByTestId("api-key-entry-status")).toHaveTextContent(
+        "ONBOARDING$BACKEND_STATUS_CONNECTED",
+      );
+    });
+    expect(reloadMock).not.toHaveBeenCalled();
   });
 
   // @spec — 401 shows "Invalid API key", does NOT persist or reload
@@ -273,8 +277,11 @@ describe("ApiKeyEntryScreen", () => {
     await user.click(screen.getByTestId("api-key-entry-submit"));
 
     await waitFor(() => {
-      expect(reloadMock).toHaveBeenCalled();
+      expect(screen.getByTestId("api-key-entry-status")).toHaveTextContent(
+        "ONBOARDING$BACKEND_STATUS_CONNECTED",
+      );
     });
+    expect(reloadMock).not.toHaveBeenCalled();
 
     const stored = JSON.parse(
       window.localStorage.getItem(BACKENDS_STORAGE_KEY) ?? "[]",
@@ -298,8 +305,11 @@ describe("ApiKeyEntryScreen", () => {
     await user.click(screen.getByTestId("api-key-entry-submit"));
 
     await waitFor(() => {
-      expect(reloadMock).toHaveBeenCalled();
+      expect(screen.getByTestId("api-key-entry-status")).toHaveTextContent(
+        "ONBOARDING$BACKEND_STATUS_CONNECTED",
+      );
     });
+    expect(reloadMock).not.toHaveBeenCalled();
 
     // Stored key is the NEW one, not old + new concatenated
     const stored = JSON.parse(

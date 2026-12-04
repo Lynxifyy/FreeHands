@@ -61,7 +61,18 @@ function substituteRedactedLeaves<T>(submitted: T, stored: unknown): T {
 const findStoredServer = (
   server: MCPServerConfig,
   storedServers: StoredMcpConfig,
-): StoredMcpServer | undefined => storedServers[server.id];
+): StoredMcpServer | undefined => {
+  if (
+    typeof server.id === "string" &&
+    Object.hasOwn(storedServers, server.id)
+  ) {
+    return storedServers[server.id];
+  }
+  if (server.name && Object.hasOwn(storedServers, server.name)) {
+    return storedServers[server.name];
+  }
+  return undefined;
+};
 
 async function fetchEncryptedStoredServer(
   server: MCPServerConfig,
@@ -97,42 +108,46 @@ export async function substituteRedactedMcpCredentials(
     return server;
   }
 
-  try {
-    const stored = await fetchEncryptedStoredServer(server);
-    if (!stored) return server;
+  const stored = await fetchEncryptedStoredServer(server);
+  if (!stored) return server;
 
-    if (redactedStdioEnv) {
-      const storedEnv = stringRecord(stored.env) ?? {};
-      const env = Object.fromEntries(
-        Object.entries(server.env ?? {}).map(([key, value]) => [
-          key,
-          value === REDACTED_MCP_SECRET_VALUE &&
-          typeof storedEnv[key] === "string"
-            ? storedEnv[key]
-            : value,
-        ]),
-      );
-      return { ...server, env };
-    }
-
-    const nextServer = { ...server };
-    if (redactedRemoteAuth && isMcpAuthCredential(stored.auth)) {
-      nextServer.auth = substituteRedactedLeaves(server.auth, stored.auth);
-    }
-    if (redactedRemoteHeaders) {
-      const storedHeaders = stringRecord(stored.headers) ?? {};
-      nextServer.headers = Object.fromEntries(
-        Object.entries(server.headers ?? {}).map(([key, value]) => [
-          key,
-          value === REDACTED_MCP_SECRET_VALUE &&
-          typeof storedHeaders[key] === "string"
-            ? storedHeaders[key]
-            : value,
-        ]),
-      );
-    }
-    return nextServer;
-  } catch {
-    return server;
+  if (redactedStdioEnv) {
+    const storedEnv = stringRecord(stored.env) ?? {};
+    const env = Object.fromEntries(
+      Object.entries(server.env ?? {}).map(([key, value]) => [
+        key,
+        value === REDACTED_MCP_SECRET_VALUE &&
+        typeof storedEnv[key] === "string"
+          ? storedEnv[key]
+          : value,
+      ]),
+    );
+    return { ...server, env };
   }
+
+  const nextServer = { ...server };
+  if (redactedRemoteAuth && isMcpAuthCredential(stored.auth)) {
+    nextServer.auth = substituteRedactedLeaves(server.auth, stored.auth);
+  }
+  if (redactedRemoteHeaders) {
+    const storedHeaders = stringRecord(stored.headers) ?? {};
+    const storedByLowerKey = new Map(
+      Object.entries(storedHeaders).map(([key, value]) => [
+        key.toLowerCase(),
+        value,
+      ]),
+    );
+    nextServer.headers = Object.fromEntries(
+      Object.entries(server.headers ?? {}).map(([key, value]) => {
+        const storedValue = storedByLowerKey.get(key.toLowerCase());
+        return [
+          key,
+          value === REDACTED_MCP_SECRET_VALUE && storedValue !== undefined
+            ? storedValue
+            : value,
+        ];
+      }),
+    );
+  }
+  return nextServer;
 }

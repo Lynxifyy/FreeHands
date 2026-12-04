@@ -39,6 +39,7 @@ export const useUnifiedGitCommits = () => {
         sessionApiKey,
         gitPath,
         COMMITS_PAGE_LIMIT,
+        conversationId,
       );
     },
     retry: false,

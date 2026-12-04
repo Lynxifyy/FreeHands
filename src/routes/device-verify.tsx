@@ -5,6 +5,7 @@ import { useIsAuthed } from "#/hooks/query/use-is-authed";
 import { I18nKey } from "#/i18n/declaration";
 import { H1 } from "#/ui/typography";
 import { cn } from "#/utils/utils";
+import { buildAgentCanvasPath } from "#/utils/base-path";
 
 export default function DeviceVerify() {
   const { t } = useTranslation("openhands");
@@ -16,20 +17,23 @@ export default function DeviceVerify() {
   } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const userCode = searchParams.get("user_code");
+  const userCode = searchParams.get("user_code")?.trim() ?? null;
 
   const processDeviceVerification = async (code: string) => {
     try {
       setIsProcessing(true);
 
-      const response = await fetch("/oauth/device/verify-authenticated", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
+      const response = await fetch(
+        buildAgentCanvasPath("/oauth/device/verify-authenticated"),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: `user_code=${encodeURIComponent(code)}`,
+          credentials: "include",
         },
-        body: `user_code=${encodeURIComponent(code)}`,
-        credentials: "include",
-      });
+      );
 
       if (response.ok) {
         setVerificationResult({
@@ -113,7 +117,7 @@ export default function DeviceVerify() {
             {!verificationResult.success && (
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() => setVerificationResult(null)}
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
               >
                 {t(I18nKey.DEVICE$TRY_AGAIN)}

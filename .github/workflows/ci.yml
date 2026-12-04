@@ -34,7 +34,7 @@ jobs:
       - name: Build test matrix
         id: matrix
         run: |
-          echo 'matrix={"include":[{"name":"ubuntu","os":"ubuntu-24.04","full_checks":true},{"name":"windows","os":"windows-latest","full_checks":false}]}' >> "$GITHUB_OUTPUT"
+          echo 'matrix={"include":[{"name":"ubuntu","os":"ubuntu-24.04","full_checks":true},{"name":"windows","os":"windows-latest","full_checks":true}]}' >> "$GITHUB_OUTPUT"
 
   test-and-build:
     needs: prepare-test-matrix
@@ -66,8 +66,10 @@ jobs:
         run: npm run lint
 
       - name: Test
-        if: matrix.full_checks
         run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Build app
         run: npm run build

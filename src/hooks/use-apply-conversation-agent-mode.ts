@@ -111,6 +111,13 @@ export function useApplyConversationAgentMode() {
             }
           }
           const id = await activateProfileByName(COMPLEX_CODE_PROFILE_NAME);
+          if (!id) {
+            displayErrorToast(
+              t(I18nKey.COMPLEX_CODE$SWITCH_FAILED, {
+                message: t(I18nKey.ERROR$GENERIC),
+              }),
+            );
+          }
           return { ok: !!id, agentProfileId: id ?? undefined };
         }
         const id = await activateProfileByName(

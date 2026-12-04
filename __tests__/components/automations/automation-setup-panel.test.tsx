@@ -2207,7 +2207,7 @@ describe("AutomationSetupPanel", () => {
     expect(AutomationService.dispatchServerDraft).not.toHaveBeenCalled();
   });
 
-  it("does not send unsupported repository and plugin fields while editing", async () => {
+  it("keeps create-time repository and plugin fields read-only while editing", async () => {
     vi.mocked(AutomationService.updateAutomation).mockResolvedValue({
       id: "auto-1",
     } as never);
@@ -2231,8 +2231,23 @@ describe("AutomationSetupPanel", () => {
       }),
     );
 
-    await user.click(screen.getByTestId("automation-setup-repository-remove"));
-    await user.click(screen.getByTestId("automation-setup-plugin-remove"));
+    expect(
+      screen.getByTestId("automation-setup-create-only-fields"),
+    ).toHaveTextContent("AUTOMATION_SETUP$CREATE_ONLY_FIELDS");
+    expect(
+      screen.queryByTestId("automation-setup-repository-add"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("automation-setup-repository-remove"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("automation-setup-plugin-remove"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("automation-setup-add-plugin"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("automation-setup-plugin-source")).toBeDisabled();
+
     await user.click(screen.getByTestId("automation-setup-save"));
 
     await waitFor(() =>

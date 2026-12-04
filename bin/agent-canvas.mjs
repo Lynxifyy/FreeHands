@@ -42,6 +42,10 @@ SDK source (installed when the app provisions its own backend):
   repo:            ${defaults.sdkSource?.gitRepo ?? "(stock PyPI)"}
   ref:             ${defaults.sdkSource?.gitRef ?? "(none)"}
 
+LiteLLM source:
+  repo:            ${defaults.litellmSource?.gitRepo ?? "(stock PyPI)"}
+  ref:             ${defaults.litellmSource?.gitRef ?? "(none)"}
+
 Compatibility:
   agent-server:    >= ${defaults.compatibility.minimumAgentServer}
 
@@ -56,6 +60,17 @@ Override versions via environment variables:
   process.exit(0);
 }
 const isPublic = args.includes("--public");
+const isDynamic = args.includes("--dynamic");
+
+const portIndex = args.findIndex((arg) => arg === "-p" || arg === "--port");
+if (portIndex !== -1) {
+  const rawPort = args[portIndex + 1];
+  const port = Number.parseInt(rawPort ?? "", 10);
+  if (!/^\d+$/.test(rawPort ?? "") || port < 1 || port > 65535) {
+    console.error(`Error: --port must be an integer between 1 and 65535 (got ${rawPort ?? "nothing"})`);
+    process.exit(1);
+  }
+}
 const isFrontendOnly = args.includes("--frontend-only");
 const isBackendOnly = args.includes("--backend-only");
 
@@ -143,7 +158,7 @@ if (isFrontendOnly && isPublic) {
 }
 
 // Check build exists before doing anything else unless no frontend will run.
-if (!isBackendOnly && !existsSync(BUILD_DIR)) {
+if (!isBackendOnly && !isDynamic && !existsSync(BUILD_DIR)) {
   console.error(`
 Error: No build found at ${BUILD_DIR}
 

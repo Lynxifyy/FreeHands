@@ -86,13 +86,12 @@ describe("SettingsService", () => {
   });
 
   // @spec BM-003 — Removing the last backend leaves an explicit empty state
-  it("returns display defaults but refuses conversation settings without a backend", async () => {
+  it("refuses settings and conversation settings without a backend", async () => {
     setRegisteredBackends([]);
 
-    const settings = await SettingsService.getSettings();
-
-    expect(settings.llm_model).toBe(DEFAULT_SETTINGS.llm_model);
-    expect(settings.llm_api_key_set).toBe(false);
+    await expect(SettingsService.getSettings()).rejects.toBeInstanceOf(
+      NoBackendAvailableError,
+    );
     await expect(
       SettingsService.getSettingsForConversation(),
     ).rejects.toBeInstanceOf(NoBackendAvailableError);

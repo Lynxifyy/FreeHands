@@ -81,7 +81,7 @@ ARG AGENT_SERVER_VERSION
 # values here keep a direct `docker build` on the same fork. Pass an empty
 # AGENT_SERVER_SDK_GIT_REF to keep the base image's stock SDK.
 ARG AGENT_SERVER_SDK_GIT_REPO="https://github.com/Lynxifyy/software-agent-sdk-2.0"
-ARG AGENT_SERVER_SDK_GIT_REF="87d6cc8a61c2f17f6a092a3093ebff48eaf95a83"
+ARG AGENT_SERVER_SDK_GIT_REF="5a30018ee1e10efa8bce09a83f469159540c7ccd"
 # litellm fork installed alongside the SDK so the DeepSeek V4/V4.1 model-map
 # entries FreeHands relies on are present. Mirrors config/defaults.json
 # (`litellmSource`). Pass an empty LITELLM_GIT_REF to keep stock PyPI litellm.

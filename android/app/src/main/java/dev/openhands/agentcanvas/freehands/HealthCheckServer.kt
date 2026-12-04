@@ -5,6 +5,10 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -31,6 +35,17 @@ class HealthCheckServer(
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
+    private val requestExecutor = ThreadPoolExecutor(
+        1,
+        MAX_CONCURRENT_REQUESTS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue<Runnable>(MAX_QUEUED_REQUESTS),
+        java.util.concurrent.ThreadFactory { runnable ->
+            Thread(runnable, "freehands-health-request").apply { isDaemon = true }
+        },
+        ThreadPoolExecutor.AbortPolicy(),
+    )
 
     val isRunning: Boolean get() = running.get()
 
@@ -63,6 +78,7 @@ class HealthCheckServer(
         val server = serverSocket
         serverSocket = null
         acceptThread = null
+        requestExecutor.shutdownNow()
         try {
             server?.close()
         } catch (error: IOException) {
@@ -71,7 +87,7 @@ class HealthCheckServer(
     }
 
     private fun handle(socket: Socket) {
-        thread(name = "freehands-health-request", isDaemon = true) {
+        val task = Runnable {
             try {
                 socket.use { client ->
                     client.soTimeout = REQUEST_TIMEOUT_MS
@@ -103,11 +119,23 @@ class HealthCheckServer(
                 // A dropped probe is not an error worth reporting.
             }
         }
+        try {
+            requestExecutor.execute(task)
+        } catch (error: RejectedExecutionException) {
+            // Saturation is a dropped probe, not a reason to queue unboundedly.
+            try {
+                socket.close()
+            } catch (closeError: IOException) {
+                // Already closed.
+            }
+        }
     }
 
     companion object {
         const val DEFAULT_PORT = 8766
         private const val BACKLOG = 4
         private const val REQUEST_TIMEOUT_MS = 3000
+        private const val MAX_CONCURRENT_REQUESTS = 2
+        private const val MAX_QUEUED_REQUESTS = 4
     }
 }

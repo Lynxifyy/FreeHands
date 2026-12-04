@@ -196,6 +196,7 @@ describe("createMarsTunnelBridge", () => {
       apiUrl: API_URL,
       localPort: 51000,
       owner: credentials.getActive()?.id,
+      multiplex: false,
     });
     expect(result).toMatchObject({
       sessionId: "sess_a",

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import VSCodeIcon from "#/icons/vscode.svg?react";
@@ -6,6 +7,7 @@ import { useAgentState } from "#/hooks/use-agent-state";
 import { useUnifiedVSCodeUrl } from "#/hooks/query/use-unified-vscode-url";
 import { RUNTIME_STARTING_STATES } from "#/types/agent-state";
 import { cn } from "#/utils/utils";
+import { OPEN_VSCODE_EVENT } from "#/utils/vscode-origin";
 
 export function DrawerVSCodeLink() {
   const { t } = useTranslation("openhands");
@@ -25,6 +27,12 @@ export function DrawerVSCodeLink() {
       window.open(vscodeUrl, "_blank", "noopener,noreferrer");
     }
   };
+
+  useEffect(() => {
+    const handler = () => void handleClick();
+    window.addEventListener(OPEN_VSCODE_EVENT, handler);
+    return () => window.removeEventListener(OPEN_VSCODE_EVENT, handler);
+  });
 
   // Backends that report no editor to open — `enable_vscode: false`, a
   // configured editor whose process is not running, or no URL reported — get

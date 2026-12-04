@@ -150,6 +150,40 @@ function extractFunctionBodies(src: string): string {
 
 const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_.]*/y;
 
+// Kotlin keywords and state helpers are not composables. Parsing them as nodes
+// produced "unsupported composable" placeholders for `val`, `if`, `return`…
+// Flatten their children so wrapped UI survives.
+const NON_COMPOSABLE_IDENTIFIERS = new Set([
+  "val",
+  "var",
+  "if",
+  "else",
+  "return",
+  "when",
+  "for",
+  "while",
+  "do",
+  "try",
+  "catch",
+  "finally",
+  "is",
+  "as",
+  "in",
+  "out",
+  "object",
+  "class",
+  "fun",
+  "true",
+  "false",
+  "null",
+  "it",
+  "by",
+  "remember",
+  "rememberSaveable",
+  "mutableStateOf",
+  "lazy",
+]);
+
 function parseBody(text: string): ComposeNode[] {
   const nodes: ComposeNode[] = [];
   let i = 0;
@@ -201,6 +235,11 @@ function parseBody(text: string): ComposeNode[] {
       const end = skipBalanced(text, braceAt, "{", "}");
       children = parseBody(text.slice(braceAt + 1, end - 1));
       i = end;
+    }
+
+    if (NON_COMPOSABLE_IDENTIFIERS.has(name)) {
+      nodes.push(...children);
+      continue;
     }
 
     nodes.push({ name, args, children });

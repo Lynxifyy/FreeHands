@@ -142,7 +142,18 @@ function AppSettingsForm() {
       {
         onSuccess: () => {
           void setTelemetryConsent(enableAnalytics ? "granted" : "denied");
-          displaySuccessToast(t(I18nKey.SETTINGS$SAVED));
+          // Active conversations captured the old identity in their system
+          // prompt; tell the user a restart is required for them to pick it up.
+          const gitIdentityChanged =
+            gitUserName !== (settings?.git_user_name ?? "") ||
+            gitUserEmail !== (settings?.git_user_email ?? "");
+          displaySuccessToast(
+            t(
+              gitIdentityChanged
+                ? I18nKey.SETTINGS$SAVED_WARNING
+                : I18nKey.SETTINGS$SAVED,
+            ),
+          );
           // Clear the dirty markers only after the server accepted the save;
           // on failure the form must stay dirty so the user can retry.
           setLanguageInputHasChanged(false);
@@ -308,9 +319,20 @@ function AppSettingsForm() {
             <h3 className="text-lg font-medium mb-2">
               {t(I18nKey.SETTINGS$GIT_SETTINGS)}
             </h3>
-            <p className="mb-4 text-sm leading-5 text-tertiary-light">
+            <p className="mb-2 text-sm leading-5 text-tertiary-light">
               {t(I18nKey.SETTINGS$GIT_SETTINGS_DESCRIPTION)}
             </p>
+            <p className="mb-4 text-sm leading-5 text-tertiary-light">
+              {t(I18nKey.SETTINGS$GIT_IDENTITY_RESTART)}
+            </p>
+            {(!settings.git_user_name || !settings.git_user_email) && (
+              <p
+                data-testid="git-identity-missing"
+                className="mb-4 text-sm leading-5 text-warning"
+              >
+                {t(I18nKey.SETTINGS$GIT_IDENTITY_MISSING)}
+              </p>
+            )}
             <div className="flex flex-col gap-6">
               <SettingsInput
                 testId="git-user-name-input"

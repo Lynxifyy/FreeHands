@@ -18,9 +18,9 @@ the user to set it and stop.
 
 1. Create a phone with `scripts/phone.sh create <name>`. It prints the phone id
    and a live viewer URL. Keep the id: you must clean up at the end.
-2. Read the screen with `GET /v1/phones/{id}/observe` (or the `observe` MCP
-   tool). Each element has a ref, type, text and centre point.
-3. Drive it with `POST /v1/phones/{id}/actions` (or `act`), batching steps you
+2. Read the screen with `GET /v1/phones/{id}/observe` (or the `mobilebox_observe`
+   MCP tool). Each element has a ref, type, text and centre point.
+3. Drive it with `POST /v1/phones/{id}/actions` (or `mobilebox_act`), batching steps you
    are sure of. To open a web app:
    - `open_app` with package `com.android.chrome`;
    - tap the address bar (observe first to get its ref or coordinates);
@@ -31,7 +31,7 @@ the user to set it and stop.
 5. Verify outcomes, not inputs: after each action that saves or navigates, read
    the new screen before claiming success. Toasts matter — a save often reports
    only there.
-6. Write `MOBILE_REVIEW.md` with `file_builder`: what you tested, the steps, the
+6. Write `MOBILE_REVIEW.md` with `file_editor`: what you tested, the steps, the
    screenshots, and every failure with the exact screen text.
 7. Clean up: `scripts/phone.sh delete <id>`. Delete even when the test failed.
    Park (`scripts/phone.sh park <id>`) only when the user wants to resume.

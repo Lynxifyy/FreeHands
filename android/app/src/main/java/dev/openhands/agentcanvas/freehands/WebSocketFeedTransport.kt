@@ -6,6 +6,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -26,6 +28,17 @@ class WebSocketFeedTransport(
     private val port: Int = DEFAULT_PORT,
     private val bindAddress: String = "127.0.0.1",
     private val handshakeTimeoutMs: Int = DEFAULT_HANDSHAKE_TIMEOUT_MS,
+    /**
+     * Per-session bearer token. When set, the handshake must present it as
+     * `Authorization: Bearer <token>` or `?token=<token>`.
+     */
+    private val authToken: String? = null,
+    /**
+     * Browser origins allowed to connect. Browsers always send `Origin`; an
+     * empty set therefore rejects every browser page while still allowing
+     * native clients that omit the header and present the token.
+     */
+    private val allowedOrigins: Set<String> = emptySet(),
 ) : FeedTransport {
 
     private val running = AtomicBoolean(false)
@@ -34,6 +47,9 @@ class WebSocketFeedTransport(
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var nextClientId = 0
+    private val handshakeExecutor: ExecutorService = Executors.newFixedThreadPool(
+        MAX_CONCURRENT_HANDSHAKES,
+    ) { runnable -> Thread(runnable, "freehands-feed-handshake").apply { isDaemon = true } }
 
     override fun isRunning(): Boolean = running.get()
 
@@ -87,15 +103,15 @@ class WebSocketFeedTransport(
         onClientConnected: (FeedClientConnection) -> Unit,
         onClientDisconnected: (String) -> Unit,
     ) {
-        thread(name = "freehands-feed-handshake", isDaemon = true) {
+        handshakeExecutor.execute {
             val connection = try {
                 performHandshake(socket)
             } catch (error: IOException) {
                 closeQuietly(socket)
-                return@thread
+                return@execute
             } ?: run {
                 closeQuietly(socket)
-                return@thread
+                return@execute
             }
 
             val id = "client-${nextClientId++}"
@@ -125,7 +141,10 @@ class WebSocketFeedTransport(
         if (!requestLine.startsWith("GET ")) {
             return null
         }
+        val requestTarget = requestLine.split(' ').getOrNull(1).orEmpty()
         var key: String? = null
+        var origin: String? = null
+        var authorization: String? = null
         while (true) {
             val line = input.readLine() ?: break
             if (line.isEmpty()) break
@@ -133,11 +152,19 @@ class WebSocketFeedTransport(
             if (separator <= 0) continue
             val name = line.substring(0, separator).trim()
             val value = line.substring(separator + 1).trim()
-            if (name.equals("Sec-WebSocket-Key", ignoreCase = true)) {
-                key = value
+            when {
+                name.equals("Sec-WebSocket-Key", ignoreCase = true) -> key = value
+                name.equals("Origin", ignoreCase = true) -> origin = value
+                name.equals("Authorization", ignoreCase = true) -> authorization = value
             }
         }
         if (key == null) {
+            return null
+        }
+        if (origin != null && origin !in allowedOrigins) {
+            return null
+        }
+        if (authToken != null && !presentedTokenMatches(requestTarget, authorization)) {
             return null
         }
 
@@ -155,6 +182,24 @@ class WebSocketFeedTransport(
         raw.flush()
         socket.soTimeout = 0
         return HandshakeResult(BufferedOutputStream(raw, SEND_BUFFER_BYTES))
+    }
+
+    private fun presentedTokenMatches(requestTarget: String, authorization: String?): Boolean {
+        val query = requestTarget.substringAfter('?', "")
+            .split('&')
+            .firstOrNull { it.startsWith("token=") }
+            ?.substringAfter('=')
+            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+        val header = authorization
+            ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
+            ?.substring(7)
+            ?.trim()
+        val expected = authToken ?: return true
+        val presented = query ?: header ?: return false
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            presented.toByteArray(Charsets.UTF_8),
+        )
     }
 
     private class ClientConnection(
@@ -245,6 +290,7 @@ class WebSocketFeedTransport(
     companion object {
         const val DEFAULT_PORT = 8765
         const val DEFAULT_HANDSHAKE_TIMEOUT_MS = 5000
+        const val MAX_CONCURRENT_HANDSHAKES = 8
         private const val BACKLOG = 8
         private const val SEND_BUFFER_BYTES = 64 * 1024
         private const val WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"

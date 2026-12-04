@@ -1968,6 +1968,15 @@ export function AutomationSetupPanel({
                 </p>
               ) : null}
 
+              {isEditingExisting ? (
+                <p
+                  data-testid="automation-setup-create-only-fields"
+                  className="rounded-xl border border-[var(--oh-border)] bg-base-secondary px-4 py-3 text-xs text-[var(--oh-muted)]"
+                >
+                  {t(I18nKey.AUTOMATION_SETUP$CREATE_ONLY_FIELDS)}
+                </p>
+              ) : null}
+
               <div className="flex flex-col gap-2.5">
                 <div className="flex w-full items-center gap-2">
                   <span className="flex items-center gap-2 text-sm">
@@ -2025,6 +2034,7 @@ export function AutomationSetupPanel({
                       isStreaming={streamingField === "prompt"}
                       errorText={fieldError("prompt")}
                       showTitle={false}
+                      repositoryReadOnly={isEditingExisting}
                       onPromptChange={(value) => updateField("prompt", value)}
                       onRepositoryChange={(value) =>
                         updateField("repository", value)
@@ -2197,6 +2207,7 @@ export function AutomationSetupPanel({
                                   : `automation-setup-plugin-source-${index}`
                               }
                               value={entry.source}
+                              disabled={isEditingExisting}
                               aria-label={
                                 index === 0
                                   ? undefined
@@ -2239,6 +2250,7 @@ export function AutomationSetupPanel({
                                   : `automation-setup-plugin-ref-${index}`
                               }
                               value={entry.ref}
+                              disabled={isEditingExisting}
                               aria-label={
                                 index === 0
                                   ? undefined
@@ -2260,53 +2272,57 @@ export function AutomationSetupPanel({
                             />
                           </Field>
                         </div>
-                        <div
-                          className={cn(
-                            "flex shrink-0 items-center",
-                            index === 0 && formControlHeightClassName,
-                          )}
-                        >
-                          <button
-                            type="button"
-                            data-testid={
-                              index === 0
-                                ? "automation-setup-plugin-remove"
-                                : `automation-setup-plugin-remove-${index}`
-                            }
-                            aria-label={`${t(I18nKey.COMMON$REMOVE)} ${t(I18nKey.AUTOMATION_SETUP$TYPE_PLUGIN)}`}
-                            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--oh-muted)] hover:bg-white/10 hover:text-white"
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              const nextEntries = pluginEntries.filter(
-                                (_, entryIndex) => entryIndex !== index,
-                              );
-                              writePlugins(nextEntries);
-                              if (
-                                nextEntries.length === 0 &&
-                                kind === "plugin"
-                              ) {
-                                updateField("kind", "prompt");
-                              }
-                            }}
+                        {isEditingExisting ? null : (
+                          <div
+                            className={cn(
+                              "flex shrink-0 items-center",
+                              index === 0 && formControlHeightClassName,
+                            )}
                           >
-                            <X className="size-4" aria-hidden />
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              data-testid={
+                                index === 0
+                                  ? "automation-setup-plugin-remove"
+                                  : `automation-setup-plugin-remove-${index}`
+                              }
+                              aria-label={`${t(I18nKey.COMMON$REMOVE)} ${t(I18nKey.AUTOMATION_SETUP$TYPE_PLUGIN)}`}
+                              className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--oh-muted)] hover:bg-white/10 hover:text-white"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                const nextEntries = pluginEntries.filter(
+                                  (_, entryIndex) => entryIndex !== index,
+                                );
+                                writePlugins(nextEntries);
+                                if (
+                                  nextEntries.length === 0 &&
+                                  kind === "plugin"
+                                ) {
+                                  updateField("kind", "prompt");
+                                }
+                              }}
+                            >
+                              <X className="size-4" aria-hidden />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
-                    <button
-                      type="button"
-                      data-testid="automation-setup-add-plugin"
-                      onClick={addPlugin}
-                      className={cn(
-                        addOptionButtonClassName,
-                        streamingHighlightClassName(
-                          streamingField === "pluginSource",
-                        ),
-                      )}
-                    >
-                      {`${t(I18nKey.BUTTON$ADD)} ${t(I18nKey.AUTOMATION_SETUP$TYPE_PLUGIN)}`}
-                    </button>
+                    {isEditingExisting ? null : (
+                      <button
+                        type="button"
+                        data-testid="automation-setup-add-plugin"
+                        onClick={addPlugin}
+                        className={cn(
+                          addOptionButtonClassName,
+                          streamingHighlightClassName(
+                            streamingField === "pluginSource",
+                          ),
+                        )}
+                      >
+                        {`${t(I18nKey.BUTTON$ADD)} ${t(I18nKey.AUTOMATION_SETUP$TYPE_PLUGIN)}`}
+                      </button>
+                    )}
                   </div>
                 ) : null}
                 {showTimeout ? (

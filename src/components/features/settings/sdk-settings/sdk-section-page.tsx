@@ -263,7 +263,6 @@ export function SdkSectionPage({
   const conversationSchemaQuery = useConversationSettingsSchema(
     settings?.conversation_settings_schema,
   );
-  const isReadOnly = false;
 
   const sourcesSignature = React.useMemo(
     () =>
@@ -634,7 +633,6 @@ export function SdkSectionPage({
   };
 
   const handleSave = () => {
-    if (isReadOnly) return;
     if (resolvedSources.some((src) => !src.filteredSchema)) return;
 
     let payload: Record<string, unknown>;
@@ -742,13 +740,13 @@ export function SdkSectionPage({
         showBasic={showBasic}
         showAdvanced={showAdvanced}
         showAll={showAll}
-        isDisabled={isReadOnly}
+        isDisabled={false}
       />
 
       <div className={bodyClassName}>
         {header?.({
           values: flatValues,
-          isDisabled: isReadOnly,
+          isDisabled: false,
           view,
           onChange: handleFieldChange,
         })}
@@ -780,7 +778,7 @@ export function SdkSectionPage({
                     <SchemaField
                       field={field}
                       value={sourceValues[field.key]}
-                      isDisabled={isReadOnly}
+                      isDisabled={false}
                       onChange={(nextValue) =>
                         handleFieldChange(field.key, nextValue)
                       }
@@ -792,7 +790,7 @@ export function SdkSectionPage({
           ));
         })}
 
-        {!isReadOnly && !hideSaveButton ? (
+        {!hideSaveButton ? (
           <div className="flex justify-start pt-2">
             <BrandButton
               testId="save-button"

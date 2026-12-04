@@ -60,6 +60,11 @@ class LiteRTEngine {
     size_t pool_bytes = 32u * 1024u * 1024u;
     // Pages of KV cache per layer, each holding KVCache::kPageSize tokens.
     size_t kv_pages_per_layer = 512;
+    // Hard ceiling for the model weights plus the scratch pool plus the KV
+    // cache. Zero keeps the legacy unbounded behaviour. The Android shell sets
+    // this from the device's RAM so a large checkpoint cannot exhaust the
+    // process; loading fails rather than silently overcommitting.
+    size_t memory_budget_bytes = 0;
     // Stop after this many generated tokens, regardless of the stop token.
     int max_tokens = 256;
     // Stop when the token rate drops below this for [stall_ms], which happens
@@ -126,6 +131,10 @@ class LiteRTEngine {
   // Overrides the sampling temperature. Zero keeps generation greedy.
   void setTemperature(float temperature);
 
+  // KV pages per layer the loaded model actually uses after the memory budget
+  // is applied. Zero before a model is loaded.
+  size_t kvPagesPerLayer() const { return cache_.maxPagesPerLayer(); }
+
   // Text decoded so far for the current run, for a UI that polls rather than
   // subscribing.
   std::string currentText() const;
@@ -169,8 +178,10 @@ class LiteRTEngine {
   void finishStats(double prefill_ms, double decode_ms, uint64_t generated);
 
   // Takes ownership of a loaded model and rebuilds the tokenizer and cache for
-  // it. Shared by both load paths so they cannot diverge.
-  bool adoptModel(std::unique_ptr<Model> model);
+  // it. Shared by both load paths so they cannot diverge. When the model plus
+  // the minimum runtime state exceeds [Config::memory_budget_bytes], loading
+  // fails with an actionable error.
+  bool adoptModel(std::unique_ptr<Model> model, std::string* error);
 };
 
 }  // namespace freehands

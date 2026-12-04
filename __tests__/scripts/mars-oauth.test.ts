@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 
@@ -86,6 +87,44 @@ describe("signInWithDigitalOcean", () => {
     expect(openExternal).toHaveBeenCalledOnce();
   });
 
+  it("refuses a cross-origin relay post", async () => {
+    let forgedStatus = 0;
+    const openExternal = vi.fn(async () => {
+      const body = "access_token=stolen&state=forged";
+      forgedStatus = await new Promise<number>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            host: "127.0.0.1",
+            port: OAUTH_REDIRECT_PORT,
+            path: "/callback-token",
+            method: "POST",
+            agent: false,
+            headers: {
+              Origin: "https://evil.example",
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Content-Length": Buffer.byteLength(body),
+            },
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on("error", reject);
+        req.end(body);
+      });
+    });
+
+    await expect(
+      signInWithDigitalOcean({
+        clientId: "client-1",
+        openExternal,
+        timeoutMs: 200,
+      }),
+    ).rejects.toThrow(/timed out/i);
+    expect(forgedStatus).toBe(403);
+  });
+
   it("cuts off an oversized relay body and still accepts the real one", async () => {
     let oversized: unknown = null;
     const openExternal = vi.fn(async (authorizeUrl) => {
@@ -127,7 +166,7 @@ describe("signInWithDigitalOcean", () => {
       const attempt = signInWithDigitalOcean({
         clientId: "client-1",
         openExternal,
-        timeoutMs: 20,
+        timeoutMs: 200,
       });
 
       // Assert

@@ -38,7 +38,8 @@ describe("uiPreviewPathFromEvent", () => {
       kind: "FileEditorObservation",
       command: "create",
       path: "src/MainActivity.kt",
-      new_content: "class MainActivity { fun onCreate() { setContent { Text(\"hi\") } } }",
+      new_content:
+        'class MainActivity { fun onCreate() { setContent { Text("hi") } } }',
     });
 
     expect(uiPreviewPathFromEvent(event)).toBe("src/MainActivity.kt");

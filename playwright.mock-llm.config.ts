@@ -104,8 +104,8 @@ export default defineConfig({
   use: {
     baseURL: INGRESS_URL,
     screenshot: "only-on-failure",
-    trace: "on-first-retry",
-    video: "on",
+    trace: "retain-on-failure",
+    video: "retain-on-failure",
   },
   projects: [
     {

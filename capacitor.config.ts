@@ -7,18 +7,16 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * thin WebView around it that talks to a *remote* agent-server the user
  * configures in Settings. `server.androidScheme: "https"` keeps the WebView
  * origin secure so `crypto.subtle`, service workers and the SPA router behave
- * as they do in a browser tab; `allowNavigation` covers the OAuth/LLM flows
- * that leave the app.
+ * as they do in a browser tab. OAuth/LLM flows that leave the app use the
+ * system browser instead of navigating this WebView.
  */
 const config: CapacitorConfig = {
   appId: "dev.openhands.agentcanvas",
   appName: "FreeHands",
   webDir: "build",
   android: {
-    // Mixed content lets the WebView load an http:// agent-server (LAN /
-    // localhost) from the https:// app origin; the manifest also sets
-    // usesCleartextTraffic for the same reason.
-    allowMixedContent: true,
+    // The app origin is https://localhost; never downgrade it to http.
+    allowMixedContent: false,
   },
   server: {
     // A secure, stable origin (https://localhost) so crypto.subtle, storage

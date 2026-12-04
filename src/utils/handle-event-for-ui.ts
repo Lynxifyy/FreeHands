@@ -172,10 +172,27 @@ export const appendStreamingDeltas = (
     ...meta
   }: StreamingSlotMeta & { isFinished?: (itemId: string) => boolean } = {},
 ): UIEvent[] => {
+  // A batched frame list can carry many small deltas for the same item; merge
+  // them per (item, kind, attempt) so each slot is located and rewritten once
+  // instead of once per token.
+  const coalesced = new Map<string, DeltaFrame>();
+  for (const frame of frames) {
+    const key = `${frame.item_id}:${frame.kind ?? "content"}:${frame.attempt ?? 1}`;
+    const existing = coalesced.get(key);
+    if (existing) {
+      coalesced.set(key, {
+        ...existing,
+        content: existing.content + frame.content,
+      });
+    } else {
+      coalesced.set(key, frame);
+    }
+  }
+
   let next = uiEvents;
   let copied = false;
 
-  for (const frame of frames) {
+  for (const frame of coalesced.values()) {
     let index = findSlotIndex(next, frame.item_id);
     if (index === -1) {
       if (isFinished(frame.item_id)) {

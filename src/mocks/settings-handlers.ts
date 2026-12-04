@@ -1,7 +1,9 @@
 import { http, delay, HttpResponse } from "msw";
+import { MCP_HANDLERS } from "./mcp-handlers";
 import { WebClientConfig } from "#/api/option-service/option.types";
 import type { SaveProfileRequest } from "#/api/profiles-service/profiles-service.api";
 import { DEFAULT_SETTINGS } from "#/services/settings";
+import { getAgentCanvasBasePath } from "#/utils/base-path";
 import {
   TOKEN_HARBOR_DEFAULT_MODEL,
   TOKEN_HARBOR_PROVIDER,
@@ -637,7 +639,21 @@ const MOCK_AGENT_SERVER_VERSION = "1.55.0";
 // (e.g., http://127.0.0.1:8000/api/...) since the code uses absolute URLs
 // when VITE_BACKEND_BASE_URL is configured.
 
+const SECRET_KEY_PATTERN = /api[_-]?key|token|secret|password|authorization/i;
+
+function redactSecretValues(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecretValues);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, nested]) => [
+      key,
+      SECRET_KEY_PATTERN.test(key) ? "**********" : redactSecretValues(nested),
+    ]),
+  );
+}
+
 export const SETTINGS_HANDLERS = [
+  ...MCP_HANDLERS,
   http.get("*/server_info", async () =>
     HttpResponse.json({
       uptime: 0,
@@ -954,10 +970,16 @@ export const SETTINGS_HANDLERS = [
 
   // New settings API endpoints (GET /api/settings with X-Expose-Secrets header support)
   http.get("*/api/settings", async ({ request }) => {
-    // Exclude sub-paths like /api/settings/agent-schema (handled by separate handlers)
+    // Match the settings root only; sub-paths such as
+    // /api/settings/agent-schema have their own handlers.
     const url = new URL(request.url);
-    const pathParts = url.pathname.split("/").filter(Boolean);
-    if (pathParts.length > 2) return undefined;
+    const basePath = getAgentCanvasBasePath().replace(/\/+$/, "");
+    if (
+      url.pathname !== "/api/settings" &&
+      url.pathname !== `${basePath}/api/settings`
+    ) {
+      return undefined;
+    }
 
     await delay();
     const { settings } = MOCK_USER_PREFERENCES;
@@ -987,6 +1009,12 @@ export const SETTINGS_HANDLERS = [
     const agentSettings = structuredClone(
       settings.agent_settings ?? {},
     ) as Record<string, unknown>;
+    if (typeof agentSettings.critic_api_key === "string") {
+      agentSettings.critic_api_key = "**********";
+    }
+    if (agentSettings.mcp_config && exposeSecrets !== "plaintext") {
+      agentSettings.mcp_config = redactSecretValues(agentSettings.mcp_config);
+    }
     const llm = agentSettings.llm as Record<string, unknown> | undefined;
     if (llm?.api_key) {
       if (exposeSecrets === "encrypted") {
@@ -1073,13 +1101,11 @@ export const SETTINGS_HANDLERS = [
 
       // Sync llm_api_key_set
       const llm = merged.llm as Record<string, unknown> | undefined;
-      if (
+      nextSettings.llm_api_key_set = !!(
         llm?.api_key &&
         typeof llm.api_key === "string" &&
         llm.api_key.trim().length > 0
-      ) {
-        nextSettings.llm_api_key_set = true;
-      }
+      );
     }
 
     if (body.conversation_settings_diff) {
@@ -1122,11 +1148,6 @@ export const SETTINGS_HANDLERS = [
         | { app_preferences?: Record<string, unknown> }
         | undefined) ?? { app_preferences: {} },
     });
-  }),
-
-  http.post("*/api/mcp/test", async () => {
-    await delay();
-    return HttpResponse.json({ ok: true, tools: ["mock_tool"] });
   }),
 
   http.get("*/api/settings/agent-schema", async () => {
@@ -1202,10 +1223,92 @@ export const SETTINGS_HANDLERS = [
     return HttpResponse.json(null, { status: 400 });
   }),
 
-  // POST /api/mcp/test – MCP server connectivity check before install.
-  // Returns ok:true so the install modal can proceed to save and close.
-  http.post("*/api/mcp/test", async () => {
+  // Local agent-server MCP settings CRUD. The client only needs a settings
+  // envelope; tests that exercise the form drive it through the UI.
+  http.get("*/api/settings/mcp/:settingsKey", async () => {
     await delay();
-    return HttpResponse.json({ ok: true, tools: [] });
+    return HttpResponse.json({ settings: {} });
   }),
+
+  http.post("*/api/settings/mcp/:settingsKey", async () => {
+    await delay();
+    return HttpResponse.json({ settings: {} });
+  }),
+
+  http.patch("*/api/settings/mcp/:settingsKey", async () => {
+    await delay();
+    return HttpResponse.json({ settings: {} });
+  }),
+
+  http.delete("*/api/settings/mcp/:settingsKey", async () => {
+    await delay();
+    return HttpResponse.json({ settings: {} });
+  }),
+
+  http.post("*/api/acp/models", async () => {
+    await delay();
+    return HttpResponse.json({
+      agent_name: null,
+      agent_version: null,
+      current_model_id: null,
+      available_models: [],
+      supports_runtime_model_switch: false,
+      error: null,
+    });
+  }),
+
+  ...(() => {
+    const connections: Record<string, unknown>[] = [];
+    return [
+      http.get("*/api/llm/provider-connections", async () => {
+        await delay();
+        return HttpResponse.json(connections);
+      }),
+      http.post("*/api/llm/provider-connections", async ({ request }) => {
+        await delay();
+        const body = (await request.json()) as Record<string, unknown>;
+        const now = Date.now();
+        const connection = {
+          id: `mock-connection-${connections.length + 1}`,
+          display_name: body.display_name ?? "Mock connection",
+          provider: body.provider ?? "openai",
+          base_url: body.base_url ?? null,
+          created_at: now,
+          updated_at: now,
+          api_key_set: Boolean(body.api_key),
+        };
+        connections.push(connection);
+        return HttpResponse.json(connection);
+      }),
+      http.patch(
+        "*/api/llm/provider-connections/:id",
+        async ({ params, request }) => {
+          await delay();
+          const index = connections.findIndex(
+            (connection) => connection.id === params.id,
+          );
+          if (index === -1) return new HttpResponse(null, { status: 404 });
+          const body = (await request.json()) as Record<string, unknown>;
+          connections[index] = {
+            ...connections[index],
+            ...body,
+            api_key_set:
+              body.api_key === undefined
+                ? connections[index].api_key_set
+                : Boolean(body.api_key),
+            updated_at: Date.now(),
+          };
+          return HttpResponse.json(connections[index]);
+        },
+      ),
+      http.delete("*/api/llm/provider-connections/:id", async ({ params }) => {
+        await delay();
+        const index = connections.findIndex(
+          (connection) => connection.id === params.id,
+        );
+        if (index !== -1) connections.splice(index, 1);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ];
+  })(),
 ];

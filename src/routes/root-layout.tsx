@@ -90,6 +90,14 @@ function ErrorShell({ children }: { children: React.ReactNode }) {
 export function ErrorBoundary() {
   const error = useRouteError();
   const { t } = useTranslation("openhands");
+  // The boundary must still render when translation bundles fail to load.
+  const translate = (key: I18nKey, fallback: string) => {
+    try {
+      return t(key) || fallback;
+    } catch {
+      return fallback;
+    }
+  };
 
   if (isRouteErrorResponse(error)) {
     return (
@@ -107,7 +115,8 @@ export function ErrorBoundary() {
   if (error instanceof Error) {
     return (
       <ErrorShell>
-        <h1>{t(I18nKey.ERROR$GENERIC)}</h1>
+        {/* eslint-disable-next-line i18next/no-literal-string -- rendered only when i18n bundles fail to load */}
+        <h1>{translate(I18nKey.ERROR$GENERIC, "Something went wrong")}</h1>
         <pre>{error.message}</pre>
       </ErrorShell>
     );
@@ -115,7 +124,8 @@ export function ErrorBoundary() {
 
   return (
     <ErrorShell>
-      <h1>{t(I18nKey.ERROR$UNKNOWN)}</h1>
+      {/* eslint-disable-next-line i18next/no-literal-string -- rendered only when i18n bundles fail to load */}
+      <h1>{translate(I18nKey.ERROR$UNKNOWN, "Unknown error")}</h1>
     </ErrorShell>
   );
 }

@@ -101,7 +101,7 @@ describe("chat attachment upload", () => {
       result.current.handleUpload([textFile, image], { fromPaste: true }),
     );
 
-    expect(store.markImagesAsPasted).toHaveBeenCalledWith(["diagram.png"]);
+    expect(store.markImagesAsPasted).toHaveBeenCalledWith([image]);
     expect(store.addFileLoading).toHaveBeenCalledWith("notes.txt");
     expect(store.addImageLoading).toHaveBeenCalledWith("diagram.png");
     expect(processFilesMock).toHaveBeenCalledWith([textFile]);

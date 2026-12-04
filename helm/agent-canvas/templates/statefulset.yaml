@@ -62,6 +62,8 @@ spec:
               value: {{ .Values.config.agentServerPort | quote }}
             - name: AUTOMATION_PORT
               value: {{ .Values.config.automationPort | quote }}
+            - name: AGENT_CANVAS_BASE_PATH
+              value: {{ .Values.config.basePath | quote }}
             {{- if .Values.config.automationDbUrl }}
             - name: AUTOMATION_DB_URL
               value: {{ .Values.config.automationDbUrl | quote }}

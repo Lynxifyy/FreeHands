@@ -29,11 +29,17 @@ vi.mock("#/api/cloud/cloud-sandbox-resume-suppression", () => ({
     suppressNextCloudAutoResumeMock(...args),
 }));
 
-vi.mock("#/hooks/mutation/conversation-mutation-utils", () => ({
-  patchConversationInCache: (...args: unknown[]) =>
-    patchConversationInCacheMock(...args),
-  pauseConversation: (...args: unknown[]) => pauseConversationMock(...args),
-}));
+vi.mock(
+  "#/hooks/mutation/conversation-mutation-utils",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("#/hooks/mutation/conversation-mutation-utils")
+    >()),
+    patchConversationInCache: (...args: unknown[]) =>
+      patchConversationInCacheMock(...args),
+    pauseConversation: (...args: unknown[]) => pauseConversationMock(...args),
+  }),
+);
 
 const CONVERSATIONS_QUERY_KEY = ["user", "conversations"] as const;
 
@@ -95,7 +101,6 @@ const createDeferred = () => {
 const expectedInvalidations = (conversationId: string) => [
   [{ queryKey: ["user", "conversation", conversationId] }],
   [{ queryKey: ["user", "conversations"] }],
-  [{ queryKey: ["v1-batch-get-app-conversations"] }],
 ];
 
 describe("pause conversation mutation behavior", () => {

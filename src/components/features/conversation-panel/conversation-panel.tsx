@@ -62,6 +62,7 @@ import {
 import { useArchivedConversationsStore } from "#/stores/archived-conversations-store";
 import { usePinnedConversationsStore } from "#/stores/pinned-conversations-store";
 import { uniqueById } from "#/utils/unique-by-id";
+import { VirtualizedList } from "#/components/shared/virtualized-list";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -1208,11 +1209,15 @@ export function ConversationPanel({
             </NavigationLink>
           ))}
 
-        {!showInitialSkeleton && compact
-          ? compactVisibleConversations.map((conversation) =>
-              renderConversationCard(conversation),
-            )
-          : null}
+        {!showInitialSkeleton && compact ? (
+          <VirtualizedList
+            items={compactVisibleConversations}
+            scrollRef={scrollContainerRef}
+            getItemKey={(conversation) => conversation.id}
+            estimateSize={() => 44}
+            renderItem={(conversation) => renderConversationCard(conversation)}
+          />
+        ) : null}
 
         {!showInitialSkeleton &&
         !compact &&
@@ -1241,11 +1246,14 @@ export function ConversationPanel({
         {!showInitialSkeleton &&
         !compact &&
         organizeMode === "chronological" ? (
-          <div className="space-y-1.5">
-            {sortedVisibleConversations.map((conversation) =>
-              renderConversationCard(conversation),
-            )}
-          </div>
+          <VirtualizedList
+            items={sortedVisibleConversations}
+            scrollRef={scrollContainerRef}
+            getItemKey={(conversation) => conversation.id}
+            estimateSize={() => 88}
+            renderItem={(conversation) => renderConversationCard(conversation)}
+            gap={6}
+          />
         ) : null}
 
         {/* Explicit "Load more" trigger. Only shown when more pages exist

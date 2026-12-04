@@ -21,7 +21,9 @@ const {
   useTranslationMock,
 } = vi.hoisted(() => ({
   displayErrorToastMock: vi.fn(),
-  mockUseSettings: vi.fn(() => ({ data: { always_keep_sandbox_alive: false } })),
+  mockUseSettings: vi.fn(() => ({
+    data: { always_keep_sandbox_alive: false },
+  })),
   navigateMock: vi.fn(),
   navigationState: { conversationId: "conversation-1" as string | null },
   patchConversationInCacheMock: vi.fn(),
@@ -58,11 +60,17 @@ vi.mock("#/hooks/query/use-settings", () => ({
   useSettings: () => mockUseSettings(),
 }));
 
-vi.mock("#/hooks/mutation/conversation-mutation-utils", () => ({
-  patchConversationInCache: (...args: unknown[]) =>
-    patchConversationInCacheMock(...args),
-  pauseConversation: (...args: unknown[]) => pauseConversationMock(...args),
-}));
+vi.mock(
+  "#/hooks/mutation/conversation-mutation-utils",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("#/hooks/mutation/conversation-mutation-utils")
+    >()),
+    patchConversationInCache: (...args: unknown[]) =>
+      patchConversationInCacheMock(...args),
+    pauseConversation: (...args: unknown[]) => pauseConversationMock(...args),
+  }),
+);
 
 vi.mock("#/utils/custom-toast-handlers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("#/utils/custom-toast-handlers")>()),
@@ -222,7 +230,7 @@ describe("useUnifiedPauseConversation", () => {
       previousConversations,
     );
     expect(toastSuccessMock).not.toHaveBeenCalled();
-    expect(patchConversationInCacheMock).not.toHaveBeenCalled();
+    expect(patchConversationInCacheMock).toHaveBeenCalledOnce();
     expect(navigateMock).not.toHaveBeenCalled();
   });
 

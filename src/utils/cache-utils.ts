@@ -7,6 +7,33 @@ import { stripWorkspacePrefix } from "./path-utils";
  * Cache invalidation utilities for TanStack Query
  */
 
+// Tool loops emit one action per file change; invalidating on every action
+// floods the backend with `file_changes` refetches. Coalesce them per
+// conversation with a trailing debounce.
+const FILE_CHANGES_INVALIDATION_DELAY_MS = 500;
+const pendingFileChangesInvalidation = new Map<
+  string,
+  ReturnType<typeof setTimeout>
+>();
+
+const scheduleFileChangesInvalidation = (
+  conversationId: string,
+  queryClient: QueryClient,
+) => {
+  const existing = pendingFileChangesInvalidation.get(conversationId);
+  if (existing) clearTimeout(existing);
+  pendingFileChangesInvalidation.set(
+    conversationId,
+    setTimeout(() => {
+      pendingFileChangesInvalidation.delete(conversationId);
+      queryClient.invalidateQueries(
+        { queryKey: ["file_changes", conversationId] },
+        { cancelRefetch: false },
+      );
+    }, FILE_CHANGES_INVALIDATION_DELAY_MS),
+  );
+};
+
 /**
  * Handle cache invalidation for ActionEvent
  * Invalidates relevant query caches based on the action type
@@ -28,12 +55,15 @@ export const handleActionEventCacheInvalidation = (
     action.kind === "FileEditorAction" ||
     action.kind === "ExecuteBashAction"
   ) {
-    queryClient.invalidateQueries(
-      {
-        queryKey: ["file_changes", conversationId],
-      },
-      { cancelRefetch: false },
-    );
+    scheduleFileChangesInvalidation(conversationId, queryClient);
+  }
+
+  // A shell command may have changed branch/remotes, so re-probe the local
+  // git identity in addition to waiting for the slow polling backstop.
+  if (action.kind === "ExecuteBashAction") {
+    queryClient.invalidateQueries({
+      queryKey: ["local-git-info", conversationId],
+    });
   }
 
   // Invalidate specific file diff cache for file modifications

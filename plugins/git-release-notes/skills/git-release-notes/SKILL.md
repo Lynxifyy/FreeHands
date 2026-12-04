@@ -19,7 +19,7 @@ Use this skill when the user asks for release notes, a changelog entry, or
    - **Features** — new user-visible capability.
    - **Fixes** — corrected behaviour.
    - **Performance**, **Docs**, **Chores**, **CI**.
-4. Write `RELEASE_NOTES.md` with `file_builder`. Link PR/issue numbers when the
+4. Write `RELEASE_NOTES.md` with `file_editor`. Link PR/issue numbers when the
    commit message carries them. Do not invent entries or attribution.
 5. If the user wants a version bump, propose semver based on the classification
    and ask before changing manifests.

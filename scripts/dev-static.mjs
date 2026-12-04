@@ -36,8 +36,9 @@
  *   - OH_SECRET_KEY: Session secret key
  */
 
-import { spawn, spawnSync } from "node:child_process";
-import { join, resolve, dirname } from "node:path";
+import { spawn } from "node:child_process";
+import { join, resolve, dirname, delimiter } from "node:path";
+import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import process from "node:process";
@@ -197,12 +198,16 @@ NOTES:
 // ═══════════════════════════════════════════════════════════════════════════
 
 function commandExists(cmd) {
-  const result =
+  const path = process.env.PATH ?? "";
+  const extensions =
     process.platform === "win32"
-      ? spawnSync("where.exe", [cmd], { stdio: "pipe" })
-      : spawnSync("sh", ["-c", `command -v ${cmd}`], { stdio: "pipe" });
-
-  return result.status === 0;
+      ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";")
+      : [""];
+  return path
+    .split(delimiter)
+    .some((dir) =>
+      extensions.some((ext) => existsSync(join(dir, `${cmd}${ext}`))),
+    );
 }
 
 function checkPrerequisites() {
@@ -373,7 +378,7 @@ function buildAutomationBackendEnv(config, env = process.env) {
     AUTOMATION_WORKSPACE_BASE: join(config.stateDir, "workspaces"),
     AUTOMATION_LOCAL_API_KEY: config.sessionApiKey,
     ...buildAutomationTelemetryEnv(env),
-    AUTOMATION_CORS_ORIGINS: `http://localhost:${config.ingressPort},http://127.0.0.1:${config.ingressPort},http://localhost:3001,http://127.0.0.1:3001`,
+    AUTOMATION_CORS_ORIGINS: `http://localhost:${config.ingressPort},http://127.0.0.1:${config.ingressPort},http://localhost:${config.vitePort},http://127.0.0.1:${config.vitePort}`,
     FILE_STORE: "local",
     LOCAL_STORAGE_PATH: join(config.stateDir, "storage"),
     OPENHANDS_SUPPRESS_BANNER: "1",

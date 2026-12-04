@@ -28,6 +28,13 @@
 const VSCODE_BASE_PATH_WINDOW_KEY = "__AGENT_CANVAS_VSCODE_BASE_PATH__";
 
 /**
+ * Browser event that asks the mounted drawer VS Code control to open the
+ * editor. The canvas UI service cannot call the React hook directly, so it
+ * dispatches this event instead of silently switching tabs.
+ */
+export const OPEN_VSCODE_EVENT = "openhands:open-vscode";
+
+/**
  * The path prefix this origin serves the editor under, or `null` if it serves
  * no editor at all.
  *
@@ -80,6 +87,7 @@ function normalizePrefix(value: string): string {
 export function isVSCodeUrlServedByOrigin(
   url: string | null | undefined,
   basePath: string | null,
+  options: { allowedOrigins?: readonly string[] } = {},
 ): boolean {
   if (!url || !basePath) return false;
 
@@ -93,14 +101,16 @@ export function isVSCodeUrlServedByOrigin(
     return false;
   }
 
-  // A cross-origin URL is somebody else's problem to route, not ours to vouch
-  // for. The local path always builds on `window.location.origin`, so this only
-  // fires on a value we did not construct.
+  // A cross-origin URL is somebody else's problem to route unless the backend
+  // explicitly advertised that origin (for example a tunneled editor on the
+  // conversation host). The local path always builds on
+  // `window.location.origin`, so this only fires on a value we did not
+  // construct.
   if (
     typeof window !== "undefined" &&
     parsed.origin !== window.location.origin
   ) {
-    return false;
+    return options.allowedOrigins?.includes(parsed.origin) === true;
   }
 
   return (

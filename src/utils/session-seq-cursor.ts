@@ -47,12 +47,14 @@ export function createSeqCursor(): SeqCursor {
       if (value === null || seq <= value) {
         return;
       }
-      // A fresh connect starts at -1 and asks for the whole log. If the log is
-      // 0- or 1-indexed the first frame is that anchor, not a hole — without
-      // this the cursor stays frozen at -1 until MAX_AHEAD frames have been
-      // buffered, replaying the whole log on every reconnect. Only anchor for
-      // seq 0/1: a larger first seq means lower seqs may still arrive.
-      if (value < 0 && seq <= 1) {
+      // A fresh connect starts at -1 and asks for the whole log. Anchor on
+      // the first frame actually received, whatever its seq: when the history
+      // preload failed the first live frame can be seq >= 2, and waiting for a
+      // seq 0/1 that will never arrive froze the cursor at -1 until MAX_AHEAD
+      // frames had been buffered — replaying the whole log on every reconnect.
+      // Lower seqs that were in flight are still delivered on this connection;
+      // the resume point just starts at the first frame we saw.
+      if (value < 0) {
         value = seq - 1;
       }
       ahead.add(seq);

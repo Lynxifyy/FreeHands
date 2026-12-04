@@ -97,6 +97,7 @@ export const splitInlineThink = (
 export const getThoughtSourceAction = (
   event: OpenHandsEvent,
   allEvents: OpenHandsEvent[],
+  actionById?: Map<string, ActionEvent>,
 ): ActionEvent | null => {
   if (isActionEvent(event)) {
     if (event.action.kind === "ThinkAction") return null;
@@ -104,9 +105,12 @@ export const getThoughtSourceAction = (
   }
 
   if (isObservationEvent(event) || isUserRejectObservation(event)) {
-    const action = allEvents.find(
-      (e): e is ActionEvent => isActionEvent(e) && e.id === event.action_id,
-    );
+    const action = event.action_id
+      ? (actionById?.get(event.action_id) ??
+        allEvents.find(
+          (e): e is ActionEvent => isActionEvent(e) && e.id === event.action_id,
+        ))
+      : undefined;
     if (!action) return null;
     if (action.action.kind === "ThinkAction") return null;
     return hasNonEmptyThought(action) ? action : null;

@@ -85,7 +85,7 @@ const isUniversal = ELECTRON_ARCH === "universal";
 // service in the installed app with ERR_MODULE_NOT_FOUND (invisible under
 // Finder, where stdout goes to /dev/null) and the splash times out waiting
 // for port 8000.
-const RUNTIME_PACKAGES = ["sirv", "httpxy", "ws"];
+const RUNTIME_PACKAGES = ["sirv", "httpxy", "ws", "@openhands/extensions"];
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -432,9 +432,7 @@ const config = {
     target: [
       {
         target: "dmg",
-        arch: [
-          ELECTRON_ARCH ?? (process.arch === "arm64" ? "arm64" : "x64"),
-        ],
+        arch: [ELECTRON_ARCH ?? (process.arch === "arm64" ? "arm64" : "x64")],
       },
     ],
     // Universal merge whitelist: the per-arch uv/node runtime binaries are

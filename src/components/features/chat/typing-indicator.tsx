@@ -1,3 +1,4 @@
+import React from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { OHEvent } from "#/stores/use-event-store";
 import { I18nKey } from "#/i18n/declaration";
@@ -282,7 +283,7 @@ interface TypingIndicatorProps {
  */
 const THINKING_KEY = "ACTION_MESSAGE$THINK";
 
-export function TypingIndicator({ events, model }: TypingIndicatorProps) {
+function TypingIndicatorComponent({ events, model }: TypingIndicatorProps) {
   const { t } = useTranslation("openhands");
   const activity = deriveLiveActivity(events);
   const runningCommand = deriveRunningCommand(events);
@@ -350,3 +351,16 @@ export function TypingIndicator({ events, model }: TypingIndicatorProps) {
     </div>
   );
 }
+
+// The indicator only derives its status from the tail of the list, but the
+// events array gets a new identity for every streamed token. Re-rendering the
+// whole chip (and re-running three backwards scans) for tokens it ignores is
+// wasted work; compare the length and tail reference instead.
+export const TypingIndicator = React.memo(
+  TypingIndicatorComponent,
+  (prev, next) =>
+    prev.model === next.model &&
+    prev.events.length === next.events.length &&
+    prev.events.at(-1) === next.events.at(-1),
+);
+TypingIndicator.displayName = "TypingIndicator";

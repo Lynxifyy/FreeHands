@@ -12,6 +12,7 @@ import {
   getCloudRepositoryBranches,
   searchCloudRepositories,
 } from "../cloud/git-service.api";
+import { callCloudProxy } from "../cloud/proxy";
 
 const safeProvider = (value: string): Provider => value as Provider;
 
@@ -187,9 +188,31 @@ class GitService {
       await AgentServerConversationService.resolveConversationWorkingDir(
         conversationId,
       );
-    const changes = await new RemoteWorkspace(
-      getAgentServerClientOptions({ workingDir, conversationId }),
-    ).gitChanges(workingDir);
+    const active = getActiveBackend().backend;
+    let changes: { path: string; status: string }[];
+
+    if (active.kind === "cloud") {
+      const params = new URLSearchParams();
+      params.set(
+        "path",
+        workingDir.startsWith("/") ? workingDir : `/${workingDir}`,
+      );
+      changes = await callCloudProxy({
+        backend: active,
+        method: "GET",
+        path: `/api/v1/app-conversations/${conversationId}/git/changes?${params.toString()}`,
+      });
+    } else {
+      changes = await new RemoteWorkspace(
+        getAgentServerClientOptions({ workingDir, conversationId }),
+      ).gitChanges(workingDir);
+    }
+
+    if (!Array.isArray(changes)) {
+      throw new Error(
+        "Invalid response from runtime - runtime may be unavailable",
+      );
+    }
 
     return changes.map((change) => ({
       path: change.path,
@@ -205,14 +228,28 @@ class GitService {
     conversationId: string,
     path: string,
   ): Promise<GitChangeDiff> {
-    const diff = await new RemoteWorkspace(
-      getAgentServerClientOptions({ conversationId }),
-    ).gitDiff(path);
+    const active = getActiveBackend().backend;
+    let diff: GitChangeDiff & { diff?: string };
+
+    if (active.kind === "cloud") {
+      const params = new URLSearchParams();
+      params.set("path", path.startsWith("/") ? path : `/${path}`);
+      diff = await callCloudProxy({
+        backend: active,
+        method: "GET",
+        path: `/api/v1/app-conversations/${conversationId}/git/diff?${params.toString()}`,
+      });
+    } else {
+      diff = (await new RemoteWorkspace(
+        getAgentServerClientOptions({ conversationId }),
+      ).gitDiff(path)) as GitChangeDiff & { diff?: string };
+    }
 
     return {
-      modified: diff.modified ?? "",
-      original: diff.original ?? "",
-    };
+      modified: diff?.modified ?? "",
+      original: diff?.original ?? "",
+      ...(diff?.diff ? { diff: diff.diff } : {}),
+    } as GitChangeDiff;
   }
 }
 

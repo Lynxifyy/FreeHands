@@ -28,8 +28,10 @@
  */
 
 import { createServer } from "node:http";
+import { existsSync } from "node:fs";
 import { access, constants, readFile } from "node:fs/promises";
-import { extname, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, extname, resolve, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import sirv from "sirv";
@@ -41,7 +43,9 @@ import {
   createRouter,
   isServerInfoRequest,
   matchesPathPrefix,
+  probeHealthz,
   proxyServerInfoRequest,
+  writeHealthzResponse,
 } from "./proxy-utils.mjs";
 
 // sirv pipes a file into the response without listening for stream errors, so a
@@ -164,7 +168,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         break;
       case "--vscode-base-path": {
         const prefix = argv[++i];
-        if (!prefix || !prefix.startsWith("/")) {
+        if (!prefix?.startsWith("/")) {
           throw new Error(
             `--vscode-base-path value must start with '/': ${prefix ?? "(empty)"}`,
           );
@@ -184,7 +188,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         break;
       case "--reject-prefix": {
         const prefix = argv[++i];
-        if (!prefix || !prefix.startsWith("/")) {
+        if (!prefix?.startsWith("/")) {
           throw new Error(
             `--reject-prefix value must start with '/': ${prefix ?? "(empty)"}`,
           );
@@ -194,7 +198,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       }
       case "--no-referrer-prefix": {
         const prefix = argv[++i];
-        if (!prefix || !prefix.startsWith("/")) {
+        if (!prefix?.startsWith("/")) {
           throw new Error(
             `--no-referrer-prefix value must start with '/': ${prefix ?? "(empty)"}`,
           );
@@ -206,6 +210,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       case "--help":
         showHelp();
         process.exit(0);
+        break;
       default:
         throw new Error(`Unknown flag: ${flag}`);
     }
@@ -380,6 +385,32 @@ export function serializeForInlineScript(value) {
     .replace(/\u2029/g, "\\u2029");
 }
 
+/**
+ * Absolute path to the bundled extensions skills shipped in this install.
+ * Resolved at runtime so distributed builds never bake a build-machine path
+ * into the client bundle.
+ */
+let bundledSkillsDir;
+function resolveBundledSkillsDir() {
+  if (bundledSkillsDir !== undefined) return bundledSkillsDir;
+  const configured = process.env.FREEHANDS_EXTENSIONS_SKILLS_DIR;
+  if (configured && existsSync(configured)) {
+    bundledSkillsDir = configured;
+    return bundledSkillsDir;
+  }
+  try {
+    const require = createRequire(import.meta.url);
+    const dir = resolve(
+      dirname(require.resolve("@openhands/extensions/package.json")),
+      "skills",
+    );
+    bundledSkillsDir = existsSync(dir) ? dir : null;
+  } catch {
+    bundledSkillsDir = null;
+  }
+  return bundledSkillsDir;
+}
+
 function makeConfigInjectionScript(
   sessionApiKey,
   authRequired,
@@ -388,6 +419,7 @@ function makeConfigInjectionScript(
   basePath,
   vscodeBasePath,
   disableTelemetry,
+  cloudHost,
 ) {
   const parts = [];
 
@@ -443,6 +475,19 @@ function makeConfigInjectionScript(
     );
   }
 
+  if (cloudHost) {
+    parts.push(
+      `window.__FREEHANDS_CLOUD_HOST__=${serializeForInlineScript(cloudHost)};`,
+    );
+  }
+
+  const skillsDir = resolveBundledSkillsDir();
+  if (skillsDir) {
+    parts.push(
+      `window.__EXTENSIONS_SKILLS_DIR__=${serializeForInlineScript(skillsDir)};`,
+    );
+  }
+
   if (disableTelemetry) {
     parts.push(`window.__AGENT_CANVAS_DO_NOT_TRACK__=true;`);
   }
@@ -468,6 +513,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    cloudHost,
   } = {},
 ) {
   let content;
@@ -485,6 +531,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    cloudHost,
   );
   // Inject right before </head> so the key is available before any app code runs.
   // replace() targets the first (and only) </head> in well-formed HTML.
@@ -535,7 +582,9 @@ function needsRuntimeInjection(injectionOpts) {
     injectionOpts.lockToCloud ||
     injectionOpts.vscodeBasePath ||
     injectionOpts.disableTelemetry ||
-    (injectionOpts.basePath && injectionOpts.basePath !== "/"),
+    injectionOpts.cloudHost ||
+    (injectionOpts.basePath && injectionOpts.basePath !== "/") ||
+    resolveBundledSkillsDir() !== null,
   );
 }
 
@@ -580,7 +629,9 @@ function redirectToMountedPath(req, res, urlPath, basePath) {
     return false;
   }
 
-  const [, query = ""] = (req.url ?? "/").split("?", 2);
+  const rawUrl = req.url ?? "/";
+  const queryIndex = rawUrl.indexOf("?");
+  const query = queryIndex === -1 ? "" : rawUrl.slice(queryIndex + 1);
   const path = urlPath === "/" ? "/" : urlPath;
   const location = `${basePath}${path}${query ? `?${query}` : ""}`;
   res.writeHead(308, { Location: location });
@@ -589,6 +640,8 @@ function redirectToMountedPath(req, res, urlPath, basePath) {
 }
 
 function setStaticHeaders(res, pathname) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
   const extension = extname(pathname).toLowerCase();
   if (extension === ".js" || extension === ".mjs") {
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
@@ -723,6 +776,7 @@ export function startStaticServer(config) {
     basePath: normalizeBasePath(config.basePath),
     vscodeBasePath: config.vscodeBasePath || null,
     disableTelemetry: config.disableTelemetry || false,
+    cloudHost: config.cloudHost || process.env.FREEHANDS_CLOUD_HOST || null,
   };
   const basePath = injectionOpts.basePath;
   const rejectPrefixes = config.rejectPrefixes ?? [];
@@ -740,11 +794,16 @@ export function startStaticServer(config) {
   const marsWeb = mountMarsWebBridge({
     host: config.host,
     sessionApiKey: config.sessionApiKey || null,
+    basePath,
   });
 
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const url = req.url ?? "/";
     if (marsWeb?.handleHttp(req, res)) return;
+    if (new URL(url, "http://localhost").pathname === "/healthz") {
+      writeHealthzResponse(res, await probeHealthz(route));
+      return;
+    }
     const backend = route(url);
     if (backend) {
       // The editor is advertised as `<origin><prefix>/?tkn=<token>`, and that

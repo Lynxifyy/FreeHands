@@ -39,6 +39,14 @@ export const createAgentServerQueryClient = () => {
         // don't retry in lockstep and immediately re-trip the limiter.
         // Queries that set their own `retryDelay` are unaffected.
         retryDelay: getQueryRetryDelay,
+        // Without these defaults every query is instantly stale and refetches
+        // on every tab focus, which multiplied into a network storm once the
+        // WebSocket already streams live state. Queries that need fresher
+        // data override these locally.
+        staleTime: 30_000,
+        gcTime: 10 * 60_000,
+        refetchOnWindowFocus: false,
+        retry: 1,
       },
     },
     queryCache: new QueryCache({

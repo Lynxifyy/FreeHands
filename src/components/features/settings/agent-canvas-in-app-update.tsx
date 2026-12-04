@@ -109,7 +109,9 @@ export function AgentCanvasInAppUpdate() {
       ? compareAgentServerVersions(latestVersion, installedVersion) === 1
       : null;
 
-  if (updateAvailable === false) return null;
+  // The card exists only to offer an update. While versions are still loading,
+  // or when the installed build is current, it has nothing to say.
+  if (updateAvailable !== true) return null;
 
   return (
     <div

@@ -57,8 +57,7 @@ async function createFileLogger() {
   try {
     mkdirSync(logDir, { recursive: true });
 
-    const DailyRotateFile =
-      DailyRotateFileMod.default ?? DailyRotateFileMod;
+    const DailyRotateFile = DailyRotateFileMod.default ?? DailyRotateFileMod;
     const fileTransport = new DailyRotateFile({
       dirname: logDir,
       filename: "agent-canvas.%DATE%.log",

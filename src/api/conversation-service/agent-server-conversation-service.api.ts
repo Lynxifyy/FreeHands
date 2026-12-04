@@ -604,10 +604,14 @@ class AgentServerConversationService {
       return createCloudAppConversation(request);
     }
 
-    const [settings, profiles] = await Promise.all([
-      SettingsService.getSettings(),
-      ProfilesService.listProfiles().catch(() => undefined),
-    ]);
+    const [settings, profiles, resolvedConversationSettings] =
+      await Promise.all([
+        SettingsService.getSettings(),
+        ProfilesService.listProfiles().catch(() => undefined),
+        // Fetch the encrypted settings alongside the plain ones instead of
+        // letting the request builder issue a third, serial settings round-trip.
+        SettingsService.getSettingsForConversation().catch(() => undefined),
+      ]);
     const titleLlmProfile = resolveTitleLlmProfile(
       settings.title_llm_profile,
       profiles,
@@ -645,6 +649,7 @@ class AgentServerConversationService {
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
       titleLlmProfile,
+      resolvedConversationSettings,
     });
 
     const telemetryDistinctId = await getTelemetryDistinctId();

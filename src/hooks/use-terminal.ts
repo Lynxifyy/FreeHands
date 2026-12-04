@@ -20,10 +20,18 @@ import { parseTerminalOutput } from "#/utils/parse-terminal-output";
 const renderCommand = (command: TerminalCommand, terminal: Terminal) => {
   const { content, type } = command;
 
+  if (type === "raw") {
+    terminal.write(content);
+    return;
+  }
+
   const trimmedContent = (content || "").replaceAll("\n", "\r\n").trim();
   // Only write if there's actual content to avoid empty newlines
   if (trimmedContent) {
-    terminal.writeln(parseTerminalOutput(trimmedContent));
+    const rendered = parseTerminalOutput(trimmedContent);
+    terminal.writeln(
+      type === "error" ? `\x1b[31m${rendered}\x1b[0m` : rendered,
+    );
   }
 
   // A command the agent started but that has not finished is called out so the

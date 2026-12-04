@@ -21,4 +21,4 @@ git log --no-merges --pretty=format:'- %h %s' "$range" 2>/dev/null || true
 echo
 echo
 echo "## Files touched"
-git diff --stat "$range" 2>/dev/null | tail -40 || true
+git log --no-merges --stat --format='' "$range" 2>/dev/null || true

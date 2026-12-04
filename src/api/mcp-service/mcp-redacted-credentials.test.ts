@@ -303,7 +303,7 @@ describe("substituteRedactedMcpCredentials", () => {
     });
   });
 
-  it("does not fall back to the stored name (lookup is id-only)", async () => {
+  it("falls back to the stored name when the id is not stored", async () => {
     mockEncryptedMcpConfig({
       "my-server": {
         command: "npx",
@@ -314,7 +314,10 @@ describe("substituteRedactedMcpCredentials", () => {
 
     const result = await substituteRedactedMcpCredentials(server);
 
-    expect(result).toBe(server);
+    expect(result).toEqual({
+      ...server,
+      env: { API_KEY: "gAAAAA-name-fallback" },
+    });
   });
 
   it("keeps an exact stdio round trip when the id is not stored", async () => {
@@ -605,15 +608,15 @@ describe("substituteRedactedMcpCredentials", () => {
     expect(result).not.toBe(server);
   });
 
-  it("keeps the exact server when encrypted settings cannot be fetched", async () => {
+  it("surfaces settings failures instead of testing redacted placeholders", async () => {
     const fetchSpy = vi
       .spyOn(SettingsService, "fetchSettingsFromApi")
       .mockRejectedValue(new Error("settings unavailable"));
     const server = getRemoteServer({ name: "unavailable" });
 
-    const result = await substituteRedactedMcpCredentials(server);
-
-    expect(result).toBe(server);
+    await expect(substituteRedactedMcpCredentials(server)).rejects.toThrow(
+      "settings unavailable",
+    );
     expect(fetchSpy).toHaveBeenCalledOnce();
     expect(fetchSpy).toHaveBeenCalledWith("encrypted");
   });

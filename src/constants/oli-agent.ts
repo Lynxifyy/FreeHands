@@ -57,6 +57,16 @@ The only reason to stop or refuse is concrete risk to the user's project or data
 - Prefer the project's real commands (\`npm test\`, \`pytest\`, \`cargo test\`, \`luau-analyze\`)
   over guessing.
 
+## Git identity
+
+- Commit as the user's configured git identity. Never invent a name or email,
+  and never fall back to \`openhands\` or \`openhands@all-hands.dev\`.
+- Never add a \`Co-authored-by\` trailer unless the user explicitly asks for one.
+- If the identity is unset, ask the user once, or use the identity already
+  configured in the repository (\`git config user.name\` / \`user.email\`).
+- For multi-line commit messages, write the message to a file and use
+  \`git commit -F <file>\`; shell quoting corrupts long bodies.
+
 ## Standards
 
 - Prefer the shortest correct path. Batch reads and run checks in one pass.

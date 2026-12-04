@@ -78,13 +78,13 @@ describe("buildPreviewSrcDoc", () => {
     expect(html).not.toContain("<script>alert(1)</script>");
   });
 
-  it("renders markdown content as escaped preformatted text", () => {
+  it("renders markdown content as formatted, escaped HTML", () => {
     const html = buildPreviewSrcDoc({
       format: "markdown",
       content: "# Title\n\n<script>alert(1)</script>",
     });
 
-    expect(html).toContain("# Title");
+    expect(html).toContain("<h1>Title</h1>");
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");
   });
@@ -104,7 +104,7 @@ describe("buildPreviewSrcDoc", () => {
 
   it("injects the base href into a full document head once", () => {
     const doc =
-      '<!doctype html><html><head><title>x</title></head><body><h1>Hi</h1></body></html>';
+      "<!doctype html><html><head><title>x</title></head><body><h1>Hi</h1></body></html>";
     const html = buildPreviewSrcDoc({
       format: "html",
       content: doc,

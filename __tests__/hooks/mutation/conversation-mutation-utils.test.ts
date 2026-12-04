@@ -494,11 +494,26 @@ describe("conversation cache synchronization", () => {
     });
   });
 
-  it("invalidates every conversation-dependent query family", () => {
+  it("invalidates conversation records without refetching unrelated families", () => {
     const queryClient = makeQueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
 
     expect(invalidateConversationQueries(queryClient, CONV_ID)).toBeUndefined();
+
+    expect(invalidateQueries.mock.calls).toEqual([
+      [{ queryKey: ["user", "conversation", CONV_ID] }],
+      [{ queryKey: ["user", "conversations"] }],
+    ]);
+  });
+
+  it("invalidates the batch snapshot and VSCode URL only when opted in", () => {
+    const queryClient = makeQueryClient();
+    const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
+
+    invalidateConversationQueries(queryClient, CONV_ID, {
+      includeBatch: true,
+      includeVscodeUrl: true,
+    });
 
     expect(invalidateQueries.mock.calls).toEqual([
       [{ queryKey: ["user", "conversation", CONV_ID] }],

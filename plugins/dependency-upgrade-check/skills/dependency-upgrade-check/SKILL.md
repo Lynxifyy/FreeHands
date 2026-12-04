@@ -26,7 +26,7 @@ security advisories", or "plan a dependency upgrade".
 6. Only when the user approves: perform the upgrade with the project's package
    manager, update the lockfile, and run the full verification suite. Report the
    exact output.
-7. Write `DEPENDENCY_PLAN.md` with `file_builder`.
+7. Write `DEPENDENCY_PLAN.md` with `file_editor`.
 
 ## Rules
 

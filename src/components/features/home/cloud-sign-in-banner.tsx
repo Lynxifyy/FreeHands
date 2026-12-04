@@ -12,8 +12,9 @@ import { BaseModalTitle } from "#/components/shared/modals/confirmation-modals/b
 import { Typography } from "#/ui/typography";
 import { cn } from "#/utils/utils";
 import { getLockedCloudHost } from "#/api/agent-server-config";
+import { FREEHANDS_CLOUD_HOST } from "#/constants/freehands-cloud";
 
-const CLOUD_HOST = "https://app.all-hands.dev";
+const CLOUD_HOST = FREEHANDS_CLOUD_HOST;
 
 /**
  * Prominent entry point for the hosted FreeHands Cloud account, which is the

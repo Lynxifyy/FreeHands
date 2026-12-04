@@ -21,7 +21,7 @@ next", or wants a pre-release quality check.
    - the project's lint, test and build commands (from `package.json` scripts,
      `Makefile` targets or the documented commands),
    - a dependency freshness snapshot when a lockfile exists.
-3. Run the project's own verification commands yourself (via `verify` or
+3. Run the project's own verification commands yourself (via `terminal` or
    `terminal`) rather than trusting the script's summary. Capture the exact
    pass/fail output.
 4. Rank findings by user impact:
@@ -30,7 +30,7 @@ next", or wants a pre-release quality check.
    - **P1** lint/type errors, missing tests for changed code;
    - **P2** stale dependencies, TODO clusters in hot paths;
    - **P3** polish.
-5. Write the report with `file_builder` as `REPO_HEALTH.md` (markdown). Each
+5. Write the report with `file_editor` as `REPO_HEALTH.md` (markdown). Each
    finding gets: what, evidence (command + output), impact, and the smallest
    fix.
 

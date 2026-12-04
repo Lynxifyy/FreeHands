@@ -37,9 +37,13 @@ function assertValidCatalog(
 class ToolCatalogService {
   /** Tools this server offers, in its order. */
   static async getCatalog(): Promise<ToolCatalogEntry[]> {
-    const response = await new ToolClient(
-      getAgentServerClientOptions(),
-    ).getToolCatalog();
+    const client = new ToolClient(getAgentServerClientOptions());
+    let response;
+    try {
+      response = await client.getToolCatalog();
+    } finally {
+      client.close?.();
+    }
     const tools: unknown = response?.tools;
     if (!Array.isArray(tools)) {
       throw new Error(

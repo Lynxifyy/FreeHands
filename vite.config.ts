@@ -2,7 +2,7 @@
 /// <reference types="vite-plugin-svgr/client" />
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { resolve, dirname, relative, isAbsolute } from "node:path";
 import { defineConfig, loadEnv } from "vite";
 import svgr from "vite-plugin-svgr";
@@ -100,7 +100,7 @@ const appBuildConfig = {
   },
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const {
     VITE_BACKEND_HOST = "127.0.0.1:8000",
     VITE_USE_TLS = "false",
@@ -110,6 +110,7 @@ export default defineConfig(({ mode }) => {
     VITE_BASE_PATH,
     VITE_VSCODE_BASE_PATH,
     VITE_VSCODE_TARGET,
+    VITE_MARS_TARGET,
   } = loadEnv(mode, process.cwd());
 
   const isLibraryBuild = process.env.BUILD_LIB === "true";
@@ -121,16 +122,18 @@ export default defineConfig(({ mode }) => {
   const API_URL = `${PROTOCOL}://${VITE_BACKEND_HOST}/`;
   const WS_URL = `${WS_PROTOCOL}://${VITE_BACKEND_HOST}/`;
   const FE_PORT = Number.parseInt(VITE_FRONTEND_PORT, 10);
+  // The MARS bridge lives in the static/proxy server, not agent-server.
+  const MARS_URL = VITE_MARS_TARGET || "http://127.0.0.1:8000/";
   const base = normalizeBasePath(VITE_BASE_PATH);
 
   return {
     base,
     define: {
-      // Empty string for library builds so consumers aren't bound to this
-      // machine's node_modules path; agent-server-adapter falls back to
-      // "public" when the value is falsy.
+      // Only the dev server bakes the local node_modules path. Production
+      // builds leave it empty and scripts/static-server.mjs injects the path
+      // at runtime, so distributed bundles carry no build-machine paths.
       __EXTENSIONS_SKILLS_DIR__: JSON.stringify(
-        isLibraryBuild ? "" : EXTENSIONS_SKILLS_DIR,
+        command === "serve" ? EXTENSIONS_SKILLS_DIR : "",
       ),
     },
     plugins: [
@@ -168,9 +171,16 @@ export default defineConfig(({ mode }) => {
               return;
             }
 
-            const requestedPath = decodeURIComponent(
-              pathname.slice("/locales/".length),
-            );
+            let requestedPath: string;
+            try {
+              requestedPath = decodeURIComponent(
+                pathname.slice("/locales/".length),
+              );
+            } catch {
+              res.writeHead(400);
+              res.end();
+              return;
+            }
             const filePath = resolve(PUBLIC_LOCALES_DIR, requestedPath);
             const relativePath = relative(PUBLIC_LOCALES_DIR, filePath);
             if (relativePath.startsWith("..") || isAbsolute(relativePath)) {
@@ -180,7 +190,16 @@ export default defineConfig(({ mode }) => {
             }
 
             try {
-              const content = await readFile(filePath);
+              // A symlink inside the locales directory could point outside it,
+              // so re-check the resolved target before reading.
+              const realPath = await realpath(filePath);
+              const realRelative = relative(PUBLIC_LOCALES_DIR, realPath);
+              if (realRelative.startsWith("..") || isAbsolute(realRelative)) {
+                res.writeHead(403);
+                res.end();
+                return;
+              }
+              const content = await readFile(realPath);
               res.writeHead(200, {
                 "Content-Type": "application/json; charset=utf-8",
                 "Cache-Control": "no-cache",
@@ -398,7 +417,18 @@ export default defineConfig(({ mode }) => {
       port: FE_PORT,
       strictPort: true, // Fail if port is busy (dynamic allocation handles fallback)
       host: VITE_BIND_HOST,
-      allowedHosts: true,
+      allowedHosts: (() => {
+        const configured = (process.env.VITE_ALLOWED_HOSTS ?? "")
+          .split(",")
+          .map((host) => host.trim())
+          .filter(Boolean);
+        if (configured.length > 0) return configured;
+        const defaults = ["localhost", "127.0.0.1", "[::1]"];
+        if (VITE_BIND_HOST !== "0.0.0.0" && VITE_BIND_HOST !== "::") {
+          defaults.push(VITE_BIND_HOST);
+        }
+        return defaults;
+      })(),
       proxy: {
         "/api": {
           target: API_URL,
@@ -446,6 +476,12 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: !INSECURE_SKIP_VERIFY,
         },
+        "/mars": {
+          target: MARS_URL,
+          ws: true,
+          changeOrigin: false,
+          secure: !INSECURE_SKIP_VERIFY,
+        },
         // The bundled editor, when the launcher put agent-server into
         // prefix-mode (`dev:minimal` — see VITE_VSCODE_TARGET in
         // scripts/dev-safe.mjs). agent-server then advertises
@@ -490,6 +526,8 @@ export default defineConfig(({ mode }) => {
             exclude: [
               ...configDefaults.exclude,
               "tests",
+              // Deployable services carry their own package.json and deps.
+              "deploy/**",
               ...NODE_ENV_PILOT_TESTS,
             ],
           },

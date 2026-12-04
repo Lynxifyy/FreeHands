@@ -13,7 +13,9 @@ confined to that root.
 
 from __future__ import annotations
 
+import fnmatch
 import functools
+import http.client
 import ipaddress
 import json
 import os
@@ -21,6 +23,7 @@ import re
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -120,15 +123,18 @@ def _workspace() -> Path:
     )
     if env:
         return Path(env).expanduser().resolve()
-    here = Path(__file__).resolve().parent
-    for parent in (here, *here.parents):
-        if (parent / ".git").exists():
-            return parent
+    cwd = Path.cwd().resolve()
+    if (cwd / ".git").exists():
+        return cwd
     for candidate in ("/workspace/project", "/projects"):
         path = Path(candidate)
         if path.is_dir():
             return path
-    return Path.cwd().resolve()
+    here = Path(__file__).resolve().parent
+    for parent in (here, *here.parents):
+        if (parent / ".git").exists():
+            return parent
+    return cwd
 
 
 # Captured before any `workspace_root` override so the tool cannot escape the
@@ -264,6 +270,12 @@ def _command_result(kind: str, *aliases: str) -> dict[str, Any]:
     return result
 
 
+def _matches_glob(path: Path, root: Path, glob: str) -> bool:
+    if glob in ("**/*", "*"):
+        return True
+    return fnmatch.fnmatch(path.relative_to(root).as_posix(), glob)
+
+
 def _walk_files(root: Path, limit: int = 5000) -> list[Path]:
     files: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
@@ -356,7 +368,7 @@ def git_diff(ref: str = "", path: str = "", stat: bool = False) -> dict[str, Any
     if ref:
         args.append(ref)
     if path:
-        args.extend(["--", path])
+        args.extend(["--", str(_resolve(path, must_exist=True))])
     return _run(args)
 
 
@@ -365,7 +377,7 @@ def git_log(limit: int = 20, path: str = "") -> dict[str, Any]:
     """List recent commits, optionally scoped to a path."""
     args = ["git", "log", f"-{max(1, min(limit, 100))}", "--oneline", "--decorate"]
     if path:
-        args.extend(["--", path])
+        args.extend(["--", str(_resolve(path, must_exist=True))])
     return _run(args)
 
 
@@ -383,8 +395,10 @@ def git_show(ref: str = "HEAD", stat: bool = True) -> dict[str, Any]:
 @mcp.tool()
 def git_blame(path: str, start: int = 1, end: int = 80) -> dict[str, Any]:
     """Blame a line range of a file."""
+    if not 1 <= start <= end:
+        return {"ok": False, "error": "Require 1 <= start <= end"}
     target = _resolve(path, must_exist=True)
-    return _run(["git", "blame", "-L", f"{start},{end}", str(target)])
+    return _run(["git", "blame", "-L", f"{start},{end}", "--", str(target)])
 
 
 @mcp.tool()
@@ -461,30 +475,58 @@ def run_project_script(name: str, timeout: int = 300) -> dict[str, Any]:
 
 @mcp.tool()
 def dependency_audit() -> dict[str, Any]:
-    """Run the ecosystem's vulnerability audit (npm/pip/cargo)."""
+    """Run every detected ecosystem's vulnerability audit."""
     root = _workspace()
+    checks: list[dict[str, Any]] = []
+
+    def add(name: str, command: list[str]) -> None:
+        result = _run(command, timeout=300)
+        # `npm audit` exits 1 when it finds vulnerabilities while still
+        # producing a valid JSON report; that is a successful audit.
+        if name == "npm" and result.get("stdout", "").lstrip().startswith("{"):
+            result["ok"] = True
+        else:
+            result["ok"] = result.get("exit_code") == 0
+        checks.append({"ecosystem": name, **result})
+
     if (root / "package-lock.json").exists() and shutil.which("npm"):
-        return _run(["npm", "audit", "--json"], timeout=300)
+        add("npm", ["npm", "audit", "--json"])
     if (root / "pyproject.toml").exists() and shutil.which("pip-audit"):
-        return _run(["pip-audit", "--format", "json"], timeout=300)
+        add("pip", ["pip-audit", "--format", "json"])
     if (root / "Cargo.toml").exists() and shutil.which("cargo"):
-        return _run(["cargo", "audit"], timeout=300)
-    return {"ok": False, "error": "No supported audit tool found"}
+        add("cargo", ["cargo", "audit"])
+    if (root / "go.mod").exists() and shutil.which("govulncheck"):
+        add("go", ["govulncheck", "./..."])
+    if not checks:
+        return {"ok": False, "error": "No supported audit tool found"}
+    return {
+        "ok": all(check["ok"] for check in checks),
+        "results": checks,
+    }
 
 
 @mcp.tool()
 def outdated_dependencies() -> dict[str, Any]:
-    """List outdated dependencies for the detected ecosystem."""
+    """List outdated dependencies for every detected ecosystem."""
     root = _workspace()
+    checks: list[dict[str, Any]] = []
+
+    def add(name: str, command: list[str]) -> None:
+        result = _run(command, timeout=180)
+        result["ok"] = result.get("exit_code") == 0
+        checks.append({"ecosystem": name, **result})
+
     if (root / "package.json").exists() and shutil.which("npm"):
-        return _run(["npm", "outdated", "--long"], timeout=180)
+        add("npm", ["npm", "outdated", "--long"])
     if (root / "pyproject.toml").exists() and shutil.which("uv"):
-        return _run(["uv", "pip", "list", "--outdated"], timeout=180)
+        add("python", ["uv", "pip", "list", "--outdated"])
     if (root / "go.mod").exists() and shutil.which("go"):
-        return _run(["go", "list", "-u", "-m", "all"], timeout=180)
+        add("go", ["go", "list", "-u", "-m", "all"])
     if (root / "Cargo.toml").exists() and shutil.which("cargo"):
-        return _run(["cargo", "outdated"], timeout=180)
-    return {"ok": False, "error": "No supported dependency manager found"}
+        add("cargo", ["cargo", "outdated"])
+    if not checks:
+        return {"ok": False, "error": "No supported dependency manager found"}
+    return {"ok": all(check["ok"] for check in checks), "results": checks}
 
 
 @mcp.tool()
@@ -513,16 +555,40 @@ def license_scan() -> dict[str, Any]:
             "licenses": counts,
             "unknown": unknown[:20],
         }
-    try:
-        import importlib.metadata as metadata
+    for lock in (root / "uv.lock", root / "poetry.lock", root / "requirements.txt"):
+        if lock.exists():
+            text = lock.read_text(encoding="utf-8", errors="replace")
+            for match in re.finditer(r"(?im)^\s*license\s*[:=]\s*([^\n#]+)", text):
+                name = match.group(1).strip()
+                if name:
+                    counts[name] = counts.get(name, 0) + 1
+            if counts:
+                return {
+                    "ok": True,
+                    "source": lock.name,
+                    "licenses": counts,
+                    "unknown": unknown[:20],
+                }
+    venv = next(
+        (p for p in (root / ".venv", root / "venv") if p.is_dir()), None
+    )
+    if venv is not None:
+        try:
+            import importlib.metadata as metadata
 
-        for dist in metadata.distributions():
-            license_name = dist.metadata.get("License") or ""
-            if license_name:
-                counts[license_name] = counts.get(license_name, 0) + 1
-        return {"ok": True, "source": "python-metadata", "licenses": counts}
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+            for dist in metadata.distributions(path=[str(venv / "lib")]):
+                license_name = dist.metadata.get("License") or ""
+                if license_name:
+                    counts[license_name] = counts.get(license_name, 0) + 1
+            return {"ok": True, "source": str(venv), "licenses": counts}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "source": "none",
+        "licenses": {},
+        "next": "Add a lockfile (package-lock.json, uv.lock, Cargo.lock) to scan licenses.",
+    }
 
 
 # ── code intelligence ───────────────────────────────────────────────────────
@@ -541,8 +607,11 @@ def code_search(pattern: str, glob: str = "", limit: int = 100) -> dict[str, Any
         return _run(args, timeout=60)
     args = [
         "grep", "-rIn", "--exclude-dir=.git", "--exclude-dir=node_modules",
-        "-m", str(limit), "-e", pattern, ".",
+        "-m", str(limit),
     ]
+    if glob:
+        args.append(f"--include={glob}")
+    args.extend(["-e", pattern, "."])
     return _run(args, timeout=60)
 
 
@@ -553,12 +622,8 @@ def find_files(glob: str = "**/*", limit: int = 200) -> dict[str, Any]:
     root = _workspace()
     matches = [
         p
-        for p in root.glob(glob)
-        if p.is_file()
-        and not any(
-            part in SKIP_DIRS or part.startswith(".git")
-            for part in p.relative_to(root).parts
-        )
+        for p in _walk_files(root, limit=50_000)
+        if p.is_file() and _matches_glob(p, root, glob)
     ]
     matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return {
@@ -676,8 +741,11 @@ def write_file(path: str, content: str, overwrite: bool = False) -> dict[str, An
 def apply_patch(patch: str, apply: bool = False) -> dict[str, Any]:
     """Check (default) or apply a unified diff with git apply."""
     root = _workspace()
-    patch_file = root / ".freehands-patch.diff"
-    patch_file.write_text(patch, encoding="utf-8")
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".diff", dir=root, delete=False, encoding="utf-8"
+    ) as handle:
+        handle.write(patch)
+        patch_file = Path(handle.name)
     try:
         check = _run(["git", "apply", "--check", str(patch_file)], cwd=root)
         if check["exit_code"] != 0 or not apply:
@@ -869,13 +937,13 @@ def yaml_validate(content: str = "", path: str = "") -> dict[str, Any]:
 _REDIRECT_CODES = {301, 302, 303, 307, 308}
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
-        return None
+def _resolve_public_address(url: str) -> tuple[urllib.parse.SplitResult, str, int]:
+    """Resolve a URL to one validated public IP address.
 
-
-def _assert_public_http_url(url: str) -> None:
-    """Reject a URL whose host resolves to a non-public address."""
+    The returned address is the exact peer the request must connect to. DNS is
+    never consulted again after this point, which closes the rebinding window
+    between validation and connect.
+    """
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme not in {"http", "https"}:
         raise RuntimeError("Only http:// and https:// URLs are supported")
@@ -887,6 +955,7 @@ def _assert_public_http_url(url: str) -> None:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise RuntimeError(f"Cannot resolve {host}: {exc}") from exc
+    addresses: list[str] = []
     for info in infos:
         address = str(info[4][0]).split("%", 1)[0]
         try:
@@ -895,31 +964,105 @@ def _assert_public_http_url(url: str) -> None:
             continue
         # IPv4-mapped IPv6 (::ffff:127.0.0.1) reports itself as non-loopback
         # and non-private; inspect the embedded IPv4 address instead.
-        ip = ip.ipv4_mapped or ip
+        if isinstance(ip, ipaddress.IPv6Address):
+            ip = ip.ipv4_mapped or ip
         if not ip.is_global or ip.is_multicast:
             raise RuntimeError(f"Blocked non-public address: {ip}")
+        addresses.append(address)
+    if not addresses:
+        raise RuntimeError(f"Cannot resolve {host} to a public address")
+    return parsed, addresses[0], port
+
+
+def _assert_public_http_url(url: str) -> None:
+    """Reject a URL whose host resolves to a non-public address."""
+    _resolve_public_address(url)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that dials a validated IP but verifies the URL host."""
+
+    def __init__(self, host: str, address: str, port: int, timeout: float):
+        super().__init__(host, port, timeout=timeout)
+        self._address = address
+
+    def connect(self):  # noqa: D102
+        self.sock = socket.create_connection(
+            (self._address, self.port), self.timeout
+        )
+        self.sock = self._context.wrap_socket(
+            self.sock, server_hostname=self.host
+        )
+
+
+class _PinnedResponse:
+    def __init__(self, response, connection, url: str):
+        self._response = response
+        self._connection = connection
+        self.status = response.status
+        self.headers = response.headers
+        self._url = url
+
+    def read(self, amount: int = -1) -> bytes:
+        return self._response.read(amount)
+
+    def geturl(self) -> str:
+        return self._url
+
+    def close(self) -> None:
+        try:
+            self._response.close()
+        finally:
+            self._connection.close()
 
 
 def _open_public_url(url: str, method: str, timeout: float):
     """Open `url` with redirects followed manually so each hop is validated."""
-    opener = urllib.request.build_opener(_NoRedirect)
     current = url
     for _ in range(4):
-        _assert_public_http_url(current)
-        request = urllib.request.Request(
-            current,
-            method=method,
-            headers={"user-agent": "FreeHands-CodingTools/1.0"},
+        parsed, address, port = _resolve_public_address(current)
+        path = urllib.parse.urlunsplit(
+            ("", "", parsed.path or "/", parsed.query, "")
         )
+        host_header = parsed.netloc.rsplit("@", 1)[-1]
+        if parsed.scheme == "https":
+            connection = _PinnedHTTPSConnection(
+                parsed.hostname or "", address, port, timeout
+            )
+        else:
+            connection = http.client.HTTPConnection(address, port, timeout=timeout)
         try:
-            return opener.open(request, timeout=timeout)
-        except urllib.error.HTTPError as exc:
-            location = exc.headers.get("Location")
-            if exc.code not in _REDIRECT_CODES or not location:
-                raise
+            connection.request(
+                method,
+                path,
+                headers={
+                    "Host": host_header,
+                    "user-agent": "FreeHands-CodingTools/1.0",
+                },
+            )
+            response = connection.getresponse()
+        except Exception:
+            connection.close()
+            raise
+
+        if response.status in _REDIRECT_CODES:
+            location = response.getheader("Location")
+            response.close()
+            connection.close()
+            if not location:
+                raise RuntimeError(f"HTTP {response.status} without a Location header")
             current = urllib.parse.urljoin(current, location)
-            if exc.code == 303:
+            if response.status == 303:
                 method = "GET"
+            continue
+        if response.status >= 400:
+            error = urllib.error.HTTPError(
+                current, response.status, response.reason, response.headers, None
+            )
+            response.close()
+            connection.close()
+            raise error
+        return _PinnedResponse(response, connection, current)
     raise RuntimeError("Too many redirects")
 
 
@@ -965,11 +1108,36 @@ def http_probe(url: str, method: str = "GET", timeout: int = 15) -> dict[str, An
 def port_check(
     host: str = "127.0.0.1", port: int = 8000, timeout: float = 2.0
 ) -> dict[str, Any]:
-    """Check whether a TCP port is open."""
+    """Check whether a loopback TCP port is open."""
     started = time.monotonic()
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(max(0.1, min(timeout, 10)))
-        code = sock.connect_ex((host, int(port)))
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "port must be an integer"}
+    if not 1 <= port <= 65535:
+        return {"ok": False, "error": "port must be between 1 and 65535"}
+    try:
+        addresses = {
+            info[4][0]
+            for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        }
+    except OSError as exc:
+        return {"ok": False, "error": f"cannot resolve {host}: {exc}"}
+    # Probing arbitrary hosts turns this into a LAN/metadata port scanner.
+    if not addresses or any(
+        not ipaddress.ip_address(address).is_loopback for address in addresses
+    ):
+        return {
+            "ok": False,
+            "error": "port_check only probes loopback hosts (localhost, 127.0.0.1, ::1)",
+        }
+    try:
+        with socket.create_connection(
+            (next(iter(addresses)), port), timeout=max(0.1, min(timeout, 10))
+        ):
+            code = 0
+    except OSError as exc:
+        code = exc.errno or 1
     return {
         "host": host,
         "port": port,
@@ -1056,6 +1224,13 @@ def mobilebox_create_phone(
     }
 
 
+def _mobilebox_phone_id(phone_id: str) -> str:
+    """Validate a phone id before splicing it into an API path."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", phone_id or ""):
+        raise ValueError("phone_id must contain only letters, digits, _ or -")
+    return urllib.parse.quote(phone_id, safe="")
+
+
 @mcp.tool()
 def mobilebox_list_phones() -> Any:
     """List the workspace's cloud phones and their status."""
@@ -1066,7 +1241,7 @@ def mobilebox_list_phones() -> Any:
 def mobilebox_observe(phone_id: str) -> Any:
     """Read the phone's current screen as a numbered element list."""
     return _mobilebox_request(
-        "GET", f"/phones/{urllib.parse.quote(phone_id)}/observe"
+        "GET", f"/phones/{_mobilebox_phone_id(phone_id)}/observe"
     )
 
 
@@ -1077,7 +1252,7 @@ def mobilebox_act(phone_id: str, actions: list[dict[str, Any]]) -> Any:
         actions = json.loads(actions)
     return _mobilebox_request(
         "POST",
-        f"/phones/{urllib.parse.quote(phone_id)}/actions",
+        f"/phones/{_mobilebox_phone_id(phone_id)}/actions",
         {"actions": actions},
         timeout=120,
     )
@@ -1088,13 +1263,16 @@ def mobilebox_screenshot(phone_id: str, filename: str = "") -> dict[str, Any]:
     """Save a phone screenshot into the workspace and return its path."""
     key = _mobilebox_key()
     request = urllib.request.Request(
-        f"{MOBILEBOX_API}/phones/{urllib.parse.quote(phone_id)}/screenshot",
+        f"{MOBILEBOX_API}/phones/{_mobilebox_phone_id(phone_id)}/screenshot",
         headers={"Authorization": f"Bearer {key}"},
     )
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     target = _resolve(filename or f"mobilebox-{phone_id}-{stamp}.png")
+    target.parent.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(request, timeout=60) as response:
-        data = response.read()
+        data = response.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        return {"ok": False, "error": "Screenshot exceeds 20 MB"}
     target.write_bytes(data)
     return {
         "ok": True,
@@ -1107,7 +1285,7 @@ def mobilebox_screenshot(phone_id: str, filename: str = "") -> dict[str, Any]:
 def mobilebox_watch(phone_id: str) -> dict[str, Any]:
     """Create a live viewer link so the user can watch the phone in real time."""
     view = _mobilebox_request(
-        "POST", f"/phones/{urllib.parse.quote(phone_id)}/view"
+        "POST", f"/phones/{_mobilebox_phone_id(phone_id)}/view"
     )
     viewer_url = (view or {}).get("url")
     return {
@@ -1124,7 +1302,7 @@ def mobilebox_watch(phone_id: str) -> dict[str, Any]:
 def mobilebox_start(phone_id: str) -> Any:
     """Resume a parked phone."""
     return _mobilebox_request(
-        "POST", f"/phones/{urllib.parse.quote(phone_id)}/start"
+        "POST", f"/phones/{_mobilebox_phone_id(phone_id)}/start"
     )
 
 
@@ -1132,7 +1310,7 @@ def mobilebox_start(phone_id: str) -> Any:
 def mobilebox_park(phone_id: str) -> Any:
     """Park a phone (free, keeps apps and data)."""
     return _mobilebox_request(
-        "POST", f"/phones/{urllib.parse.quote(phone_id)}/park"
+        "POST", f"/phones/{_mobilebox_phone_id(phone_id)}/park"
     )
 
 
@@ -1140,7 +1318,7 @@ def mobilebox_park(phone_id: str) -> Any:
 def mobilebox_delete(phone_id: str) -> Any:
     """Delete a phone and stop billing."""
     return _mobilebox_request(
-        "DELETE", f"/phones/{urllib.parse.quote(phone_id)}"
+        "DELETE", f"/phones/{_mobilebox_phone_id(phone_id)}"
     )
 
 
@@ -1262,20 +1440,19 @@ def static_audit(glob: str = "**/*", limit: int = 200) -> dict[str, Any]:
     for path in _walk_files(root):
         if path.suffix.lower() not in TEXT_SUFFIXES:
             continue
-        if glob not in ("**/*", "*") and not path.match(glob):
+        if not _matches_glob(path, root, glob):
             continue
         scanned += 1
         findings.extend(_audit_file(path))
-        if len(findings) >= limit:
-            break
+    selected = findings[: max(1, min(limit, 1000))]
     by_rule: dict[str, int] = {}
-    for finding in findings:
+    for finding in selected:
         by_rule[finding["rule"]] = by_rule.get(finding["rule"], 0) + 1
     return {
         "scanned_files": scanned,
-        "finding_count": len(findings),
+        "finding_count": len(selected),
         "by_rule": dict(sorted(by_rule.items(), key=lambda kv: -kv[1])),
-        "findings": findings[:limit],
+        "findings": selected,
     }
 
 
@@ -1289,7 +1466,7 @@ def symbol_usages(symbol: str, glob: str = "**/*", limit: int = 100) -> dict[str
     for path in _walk_files(root):
         if path.suffix.lower() not in TEXT_SUFFIXES:
             continue
-        if glob not in ("**/*", "*") and not path.match(glob):
+        if not _matches_glob(path, root, glob):
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -1403,6 +1580,56 @@ def bundle_size_report(top: int = 10) -> dict[str, Any]:
         "reports": reports,
         "next": "Run the project build first if no directory is listed.",
     }
+
+
+@mcp.tool()
+def git_identity() -> dict[str, Any]:
+    """Report the identity git will use, including the agent's GIT_* overrides."""
+    root = _workspace()
+
+    def config(key: str) -> str | None:
+        try:
+            out = subprocess.run(
+                ["git", "config", "--get", key],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            return out.stdout.strip() or None
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    env = {
+        key: os.environ.get(key)
+        for key in (
+            "GIT_AUTHOR_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
+        )
+    }
+    effective = {
+        "name": env["GIT_AUTHOR_NAME"] or config("user.name"),
+        "email": env["GIT_AUTHOR_EMAIL"] or config("user.email"),
+    }
+    return {
+        "ok": bool(effective["name"] and effective["email"]),
+        "configured": {
+            "name": config("user.name"),
+            "email": config("user.email"),
+        },
+        "environment": env,
+        "effective": effective,
+        "next": (
+            "Use this identity for commits; do not add Co-authored-by trailers "
+            "unless the user asks."
+            if effective["name"] and effective["email"]
+            else "Git identity is incomplete. Ask the user to set it in Settings."
+        ),
+    }
+
 
 if __name__ == "__main__":
     mcp.run()

@@ -823,7 +823,9 @@ describe("OnboardingModal", () => {
         "2",
       ),
     );
-    const profileName = deriveProfileNameFromModel(ONBOARDING_DEFAULT_LLM_MODEL);
+    const profileName = deriveProfileNameFromModel(
+      ONBOARDING_DEFAULT_LLM_MODEL,
+    );
     expect(saveLlmProfileMock).toHaveBeenCalledWith(
       profileName,
       expect.objectContaining({

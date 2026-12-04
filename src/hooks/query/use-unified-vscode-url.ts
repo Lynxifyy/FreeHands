@@ -29,6 +29,14 @@ export const useUnifiedVSCodeUrl = () => {
   const active = useActiveBackend();
 
   const conversationUrl = conversation?.conversation_url ?? null;
+  const backendOrigin = (() => {
+    if (!conversationUrl) return null;
+    try {
+      return new URL(conversationUrl).origin;
+    } catch {
+      return null;
+    }
+  })();
   const sessionApiKey = conversation?.session_api_key ?? null;
   const sandboxId = conversation?.sandbox_id ?? null;
   const isCloud = active.backend.kind === "cloud";
@@ -190,7 +198,9 @@ export const useUnifiedVSCodeUrl = () => {
       (statusQuery.isSuccess && !editorIsAvailable) ||
       (isSuccess && !localQuery.data?.url) ||
       (isSuccess &&
-        !isVSCodeUrlServedByOrigin(localQuery.data?.url, originBasePath));
+        !isVSCodeUrlServedByOrigin(localQuery.data?.url, originBasePath, {
+          allowedOrigins: backendOrigin ? [backendOrigin] : [],
+        }));
   }
 
   // Derive the i18n'd "URL unavailable" message outside `queryFn` so the

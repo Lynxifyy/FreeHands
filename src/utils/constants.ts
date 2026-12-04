@@ -1,4 +1,5 @@
 import { SlashCommandItem } from "#/hooks/chat/use-slash-command";
+import { FREEHANDS_CLOUD_HOST } from "#/constants/freehands-cloud";
 
 export const JSON_VIEW_THEME = {
   base00: "transparent", // background
@@ -20,7 +21,7 @@ export const JSON_VIEW_THEME = {
 };
 
 export const PRODUCT_URL = {
-  PRODUCTION: "https://app.all-hands.dev",
+  PRODUCTION: FREEHANDS_CLOUD_HOST,
 };
 
 export const SETTINGS_FORM = {

@@ -86,7 +86,7 @@ class FreeHandsAccessibilityService : AccessibilityService() {
         is AgentAction.TypeText -> typeText(action.text)
         is AgentAction.Scroll -> scroll(action)
         is AgentAction.Wait -> {
-            Thread.sleep(action.durationMs)
+            Thread.sleep(action.durationMs.coerceIn(0L, MAX_WAIT_MS))
             ActionResult.Success
         }
     }
@@ -132,17 +132,22 @@ class FreeHandsAccessibilityService : AccessibilityService() {
 
     private fun findNodeById(id: String): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
-        return findByIdRecursive(root, id)
+        return findByIdRecursive(root, id, 0)
     }
 
-    private fun findByIdRecursive(node: AccessibilityNodeInfo, id: String): AccessibilityNodeInfo? {
+    private fun findByIdRecursive(
+        node: AccessibilityNodeInfo,
+        id: String,
+        depth: Int,
+    ): AccessibilityNodeInfo? {
+        if (depth > MAX_TREE_DEPTH) return null
         val viewId = node.viewIdResourceName
         if (viewId != null && viewId == id) {
             return node
         }
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            findByIdRecursive(child, id)?.let { return it }
+            findByIdRecursive(child, id, depth + 1)?.let { return it }
         }
         return null
     }
@@ -173,6 +178,8 @@ class FreeHandsAccessibilityService : AccessibilityService() {
         const val ACTION_BACK = GLOBAL_ACTION_BACK
         const val ACTION_HOME = GLOBAL_ACTION_HOME
         const val TAP_DURATION_MS = 60L
+        const val MAX_WAIT_MS = 60_000L
+        const val MAX_TREE_DEPTH = 100
 
         @Volatile
         private var instance: FreeHandsAccessibilityService? = null

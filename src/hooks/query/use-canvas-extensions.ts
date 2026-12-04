@@ -23,8 +23,8 @@ export function useCanvasExtensions(options: UseCanvasExtensionsOptions = {}) {
     queryFn: () => CanvasExtensionsService.listInstalled(),
     enabled: (options.enabled ?? true) && backendSupported,
     retry: false,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
     meta: {
       backendId: active.backend.id,
       // An old backend returning 404 is an expected capability result. The

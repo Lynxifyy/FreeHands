@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackendConnectionOptions } from "./backend-form-modal";
+import { installOnDeviceHostBridge } from "#/utils/on-device-host";
 
 // Isolate the manual "add backend" column: the sibling Cloud-login column
 // drives an OAuth device flow that is irrelevant to backend-kind selection.
@@ -10,6 +11,8 @@ vi.mock("./device-flow-auth", () => ({
 
 afterEach(() => {
   vi.clearAllMocks();
+  delete (window as unknown as Record<string, unknown>).Capacitor;
+  delete (window as unknown as Record<string, unknown>).freehandsOnDevice;
 });
 
 describe("BackendConnectionOptions — manual backend type", () => {
@@ -76,5 +79,48 @@ describe("BackendConnectionOptions — manual backend type", () => {
       "manual",
       { agentServerVersion: null },
     );
+  });
+});
+
+describe("BackendConnectionOptions — on-device host", () => {
+  it("places the Android on-device agent between the manual and cloud options", async () => {
+    const start = vi.fn().mockResolvedValue(undefined);
+    (window as unknown as Record<string, unknown>).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        FreeHandsOnDevice: {
+          start,
+          getMemoryBudgetMb: vi.fn().mockResolvedValue({ budgetMb: 614 }),
+        },
+      },
+    };
+    installOnDeviceHostBridge();
+    const onStarted = vi.fn();
+
+    render(
+      <BackendConnectionOptions
+        onConnected={vi.fn()}
+        onOnDeviceStarted={onStarted}
+      />,
+    );
+
+    expect(screen.getByTestId("add-backend-on-device")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("add-backend-on-device-start"));
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(onStarted).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the option when the native bridge is absent", () => {
+    render(
+      <BackendConnectionOptions
+        onConnected={vi.fn()}
+        onOnDeviceStarted={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByTestId("add-backend-on-device"),
+    ).not.toBeInTheDocument();
   });
 });

@@ -655,7 +655,6 @@ export function InstallServerModal({
           type="text"
           label={t(I18nKey.MCP$COMMAND_LABEL)}
           value={`${stdio.command} ${stdio.args.join(" ")}`.trim()}
-          onChange={() => {}}
           isDisabled
           className="w-full"
         />
@@ -772,6 +771,7 @@ export function InstallServerModal({
             <TabButton
               isActive={selectedConnection === "mcp"}
               onClick={() => setSelectedConnection("mcp")}
+              disabled={isPending}
             >
               <span data-testid="mcp-install-tab-mcp">
                 {t(I18nKey.MCP$MCP_TAB, { name: entry.name })}

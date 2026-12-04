@@ -3,6 +3,7 @@ package dev.openhands.agentcanvas.freehands
 import android.content.Context
 import java.io.BufferedReader
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
@@ -101,12 +102,17 @@ class LiteLLMInference private constructor(
          * Opens a session for the model at [modelPath], or null when the engine
          * or the model file is unavailable.
          */
-        fun open(context: Context, modelPath: String = DEFAULT_MODEL_FILE): LiteLLMInference? {
+        fun open(
+            context: Context,
+            modelPath: String = DEFAULT_MODEL_FILE,
+            memoryBudgetMb: Long = 0,
+        ): LiteLLMInference? {
             if (!isAvailable) return null
             val file = java.io.File(context.filesDir, modelPath)
             if (!file.isFile) return null
+            val budgetBytes = memoryBudgetMb.coerceAtLeast(0) * 1024L * 1024L
             val handle = try {
-                nativeOpen(file.absolutePath)
+                nativeOpen(file.absolutePath, budgetBytes)
             } catch (error: UnsatisfiedLinkError) {
                 return null
             }
@@ -114,7 +120,7 @@ class LiteLLMInference private constructor(
         }
 
         @JvmStatic
-        private external fun nativeOpen(modelPath: String): Long
+        private external fun nativeOpen(modelPath: String, memoryBudgetBytes: Long): Long
 
         /** Model file expected under the app's files directory. */
         const val DEFAULT_MODEL_FILE = "models/freehands.litertlm"
@@ -192,6 +198,10 @@ class OpenHandsCloudInference private constructor(
         /** Builds a client, or null when the endpoint or key is not configured. */
         fun fromConfig(baseUrl: String, apiKey: String, model: String): OpenHandsCloudInference? {
             if (baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) return null
+            // The API key travels in an Authorization header, so refuse any
+            // endpoint that would send it in clear text.
+            val scheme = runCatching { URI(baseUrl).scheme }.getOrNull()
+            if (!scheme.equals("https", ignoreCase = true)) return null
             return OpenHandsCloudInference(baseUrl.trimEnd('/'), apiKey, model)
         }
     }

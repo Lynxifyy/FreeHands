@@ -49,6 +49,34 @@ function looksLikeCompose(content: string): boolean {
   return COMPOSE_SIGNALS.some((signal) => content.includes(signal));
 }
 
+const ANDROID_XML_SIGNALS = [
+  "xmlns:android=",
+  "<LinearLayout",
+  "<FrameLayout",
+  "<RelativeLayout",
+  "<ConstraintLayout",
+  "<CoordinatorLayout",
+  "<ScrollView",
+  "<TextView",
+  "<Button",
+  "<ImageView",
+  "<merge",
+];
+
+function looksLikeAndroidLayout(content: string): boolean {
+  return ANDROID_XML_SIGNALS.some((signal) => content.includes(signal));
+}
+
+function looksLikeXmlDocument(content: string): boolean {
+  const body = content.trim();
+  return body.startsWith("<?xml") || /^<[A-Za-z][^>]*>/.test(body);
+}
+
+function isNonPreviewXml(path: string): boolean {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  return name === "pom.xml" || name === "androidmanifest.xml";
+}
+
 /**
  * Classifies a workspace file for the UI Preview tab.
  *
@@ -65,7 +93,15 @@ export function detectUiPreviewFormat(
   if (ext === "html" || ext === "htm") return "html";
   if (ext === "svg") return "svg";
   if (ext === "md" || ext === "markdown") return "markdown";
-  if (ext === "xml") return "xml";
+  if (ext === "xml") {
+    // `pom.xml` and other build configuration must not hijack the UI Preview
+    // tab; Android layouts and well-formed generic XML have renderers.
+    if (content == null) return "xml";
+    if (isNonPreviewXml(path)) return "unknown";
+    return looksLikeAndroidLayout(content) || looksLikeXmlDocument(content)
+      ? "xml"
+      : "unknown";
+  }
   if (ext === "kt" || ext === "kts") {
     return content && looksLikeCompose(content) ? "compose" : "unknown";
   }
@@ -85,6 +121,12 @@ export function detectUiPreviewFormat(
 export function previewFormatForPath(path: string): UiPreviewFormat | null {
   const ext = getExtension(path);
   if (ext === "kt" || ext === "kts") return "compose";
+  if (ext === "xml") {
+    const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+    // Known non-layout manifests stay in the Files tab even before the body
+    // is fetched.
+    if (name === "pom.xml" || name === "androidmanifest.xml") return null;
+  }
   const detected = detectUiPreviewFormat(path);
   return isUiPreviewFormat(detected) ? detected : null;
 }

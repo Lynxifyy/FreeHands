@@ -10,6 +10,7 @@ import {
 
 interface DropdownMenuProps {
   isOpen: boolean;
+  highlightedIndex: number;
   filteredOptions: DropdownOption[];
   selectedItem: DropdownOption | null;
   emptyMessage: string;
@@ -26,6 +27,7 @@ interface DropdownMenuProps {
 
 export function DropdownMenu({
   isOpen,
+  highlightedIndex,
   filteredOptions,
   selectedItem,
   emptyMessage,
@@ -38,7 +40,7 @@ export function DropdownMenu({
   return (
     <div
       className={cn(
-        "absolute z-50 overflow-hidden text-contrast",
+        "absolute z-50 text-contrast",
         fitContent ? "min-w-full w-max" : "w-full",
         openUpward ? "bottom-full mb-1" : "mt-1",
         "bg-tertiary rounded-md context-menu-box-shadow p-1",
@@ -64,7 +66,8 @@ export function DropdownMenu({
                 className: cn(
                   dropdownMenuRowClassName,
                   "focus:outline-none",
-                  selectedItem?.value === option.value &&
+                  (highlightedIndex === index ||
+                    selectedItem?.value === option.value) &&
                     "bg-interactive-selected text-contrast",
                 ),
               })}

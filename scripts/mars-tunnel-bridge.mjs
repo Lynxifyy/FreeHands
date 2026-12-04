@@ -188,6 +188,7 @@ export function createMarsTunnelBridge({
         apiUrl: config.apiBaseUrl,
         localPort,
         owner: connectionId,
+        multiplex: process.env.MARS_TUNNEL_MUX === "1",
       });
     } catch (error) {
       // A failed dial may mean the session is no longer READY; ask again.
@@ -244,15 +245,10 @@ export function createMarsTunnelBridge({
    * rejected one leaves the previously active connection active.
    */
   async function saveVerified(connection) {
-    const previousId = store.getActive()?.id ?? null;
-    const saved = store.save(connection);
-    try {
-      await client.verifyAccess();
-    } catch (error) {
-      store.remove(saved.id);
-      if (previousId) store.setActive(previousId);
-      throw error;
-    }
+    // Verify the candidate token before persisting or activating it: a
+    // rejected credential must not replace the connection that still works.
+    await client.verifyAccess(connection.token);
+    store.save(connection);
     return authState();
   }
 
@@ -301,7 +297,7 @@ export function createMarsTunnelBridge({
       const target = id ?? store.getActive()?.id;
       if (!target) return authState();
       await registry.detachOwnedBy(target);
-      readyAt.clear();
+      readyAt.delete(target);
       const kind = store.list().find((c) => c.id === target)?.kind;
       if (kind === CREDENTIAL_KIND_OAUTH) {
         const token = store.getToken(target);
@@ -411,10 +407,18 @@ export function createMarsTunnelBridge({
       return registry.get(sessionId);
     },
 
-    /** @param {import("electron").IpcMain} ipcMain */
-    registerIpc(ipcMain) {
+    /**
+     * @param {import("electron").IpcMain} ipcMain
+     * @param {{ isTrustedSender?: (event: unknown) => boolean }} [options]
+     */
+    registerIpc(ipcMain, { isTrustedSender } = {}) {
       for (const [method, channel] of Object.entries(MARS_TUNNEL_IPC)) {
-        ipcMain.handle(channel, (_event, ...args) => this[method](...args));
+        ipcMain.handle(channel, (event, ...args) => {
+          if (isTrustedSender && !isTrustedSender(event)) {
+            throw new Error("MARS IPC request from an untrusted renderer");
+          }
+          return this[method](...args);
+        });
       }
     },
 

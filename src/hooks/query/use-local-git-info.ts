@@ -149,12 +149,14 @@ export const useLocalGitInfo = () => {
     },
     enabled: queryEnabled,
     retry: false,
-    // Re-probe the workspace every 10s so the UI reflects branch/repo
+    // Re-probe the workspace every 30s so the UI reflects branch/repo
     // changes (e.g. `git checkout`, adding a remote) without requiring a
     // manual refresh when there is no `selected_repository` recorded on
-    // the conversation.
-    staleTime: 10_000,
-    refetchInterval: 10_000,
+    // the conversation. Git/bash actions also invalidate this key on
+    // completion (see handleActionEventCacheInvalidation), so the slow
+    // interval is only a backstop.
+    staleTime: 30_000,
+    refetchInterval: 30_000,
     gcTime: 1000 * 60 * 5,
     meta: { disableToast: true },
   });

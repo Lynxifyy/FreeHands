@@ -6,11 +6,13 @@ import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { isAutomationsRoute } from "#/manifests/automation-interface";
 import { AppConversationPage } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useMainWebSocketStatus } from "#/hooks/use-unified-websocket-status";
 
 export const usePaginatedConversations = (limit: number = 20) => {
   const { data: userIsAuthenticated } = useIsAuthed();
   const active = useActiveBackend();
   const { currentPath } = useNavigation();
+  const webSocketStatus = useMainWebSocketStatus();
   const hasBackend = !isNoBackend(active.backend);
   const hasConversationScope =
     active.backend.kind !== "cloud" || !!active.orgId;
@@ -53,8 +55,13 @@ export const usePaginatedConversations = (limit: number = 20) => {
     // the focus. Only the poll pauses — the initial fetch still happens — and
     // mutations that create or cancel runs invalidate ["user", "conversations"]
     // so the sidebar stays correct while paused.
-    refetchInterval: isAutomationsRoute(currentPath) ? false : 30_000,
+    refetchInterval:
+      isAutomationsRoute(currentPath) || webSocketStatus === "OPEN"
+        ? false
+        : 30_000,
     refetchIntervalInBackground: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
     // A successful fetch proves the backend is reachable. The global
     // QueryCache onSuccess handler reads this to clear any persisted
     // failure state, re-arming the status dot without user intervention.

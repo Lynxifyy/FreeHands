@@ -1,5 +1,7 @@
 import AgentServerRuntimeService from "#/api/runtime-service/agent-server-runtime-service";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
+import { readCloudConversationFile } from "#/api/cloud/conversation-service.api";
 import {
   CODE_CRITIQUE_LEDGER_PREFIX,
   CODE_CRITIQUE_RESULT_PREFIX,
@@ -24,6 +26,7 @@ function errorResult(summary: string): CritiqueErrorResult {
 
 /** Absolute workspace path for the tool's workspace-relative `path` argument. */
 function toAbsolutePath(relativePath: string): string {
+  if (relativePath.startsWith("/")) return relativePath;
   const conversation = ConversationService.getCurrentConversation();
   const workingDir = conversation?.workspace?.working_dir;
   const root = getGitPath(conversation?.selected_repository, workingDir);
@@ -31,12 +34,22 @@ function toAbsolutePath(relativePath: string): string {
   return `${normalizedRoot}/${relativePath.replace(/^\/+/, "")}`;
 }
 
-async function readWorkspaceFile(relativePath: string): Promise<string> {
+async function readWorkspaceFile(
+  relativePath: string,
+  conversationId: string,
+): Promise<string> {
+  const absolutePath = toAbsolutePath(relativePath);
+  // Cloud conversations have no reachable runtime URL from the browser; read
+  // the file through the cloud conversation file endpoint instead.
+  if (getActiveBackend().backend.kind === "cloud") {
+    return readCloudConversationFile(conversationId, absolutePath);
+  }
+
   const conversation = ConversationService.getCurrentConversation();
   const buffer = await AgentServerRuntimeService.downloadFile(
     conversation?.conversation_url,
     conversation?.session_api_key,
-    toAbsolutePath(relativePath),
+    absolutePath,
   );
   return new TextDecoder("utf-8", { fatal: false }).decode(buffer);
 }
@@ -78,7 +91,7 @@ export async function handleCodeCritiqueAction(
     });
   } else if (path) {
     try {
-      const content = await readWorkspaceFile(path);
+      const content = await readWorkspaceFile(path, conversationId);
       result = critiqueCode({
         path,
         content,

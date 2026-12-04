@@ -7,8 +7,8 @@ marketing site behind Caddy, with automatic HTTPS and persistent volumes.
 ## Prerequisites
 
 - A Linux host with Docker Engine 24+ and the Compose plugin.
-- A DNS `A`/`AAAA` record for `FREEFHANDS_DOMAIN` (app) and
-  `FREEFHANDS_SITE_DOMAIN` (website), both pointing at the host.
+- A DNS `A`/`AAAA` record for `FREEHANDS_DOMAIN` (app) and
+  `FREEHANDS_SITE_DOMAIN` (website), both pointing at the host.
 - Ports 80 and 443 open.
 
 ## Deploy
@@ -23,8 +23,8 @@ docker compose up -d
 docker compose ps
 ```
 
-Open `https://$FREEFHANDS_DOMAIN/canvas` for the app and
-`https://$FREEFHANDS_SITE_DOMAIN` for the website. Caddy provisions both
+Open `https://$FREEHANDS_DOMAIN/canvas` for the app and
+`https://$FREEHANDS_SITE_DOMAIN` for the website. Caddy provisions both
 certificates on first request.
 
 To run it unattended, use the installer instead - it does the same `up -d` and
@@ -39,7 +39,11 @@ sudo ./install.sh
 - `canvas` — the all-in-one image on `:8000` (frontend, agent-server,
   automation, OpenCode for Complex Code).
 - `site` — nginx serving `website/` read-only, so `git pull` publishes new copy.
-- `caddy` — TLS termination, HTTP→HTTPS, compression, security headers.
+- `caddy` — TLS termination, HTTP→HTTPS, compression, security headers,
+  WebSocket/SSE streaming without buffering or read timeouts, and a `/` →
+  `/canvas` redirect (change `AGENT_CANVAS_BASE_PATH` to match the mount).
+- `nginx-site.conf` — explicit cache policy (immutable hashed assets, no-cache
+  HTML) and security headers for the marketing site.
 - `freehands-state` — settings, secrets, conversations and the automation DB.
 - `freehands-projects` — the workspace the agent edits.
 
@@ -81,7 +85,10 @@ docker compose pull
 docker compose up -d
 ```
 
-Pin `FREEFHANDS_VERSION` to a release tag for reproducible deployments.
+Pin `FREEHANDS_VERSION` to a release tag for reproducible deployments. If the
+canvas is served at the host root instead of `/canvas`, set
+`AGENT_CANVAS_BASE_PATH=/` in `.env`; leaving it at `/canvas` keeps the root
+redirect from looping.
 
 ## Backup
 
@@ -89,6 +96,25 @@ Pin `FREEFHANDS_VERSION` to a release tag for reproducible deployments.
 docker run --rm -v freehands_freehands-state:/data -v "$PWD":/backup \
   alpine tar czf /backup/freehands-state.tgz -C /data .
 ```
+
+## Multi-tenant accounts (optional)
+
+The base stack is single-tenant. To add per-user accounts, organizations and
+isolated settings/conversation metadata, layer the sovereign compose file:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.sovereign.yml up -d
+```
+
+It adds PostgreSQL and `control-plane`, and exposes it on
+`FREEHANDS_API_DOMAIN`. Create a GitHub OAuth app (or point at an OIDC issuer)
+with the callback URL `https://$FREEHANDS_API_DOMAIN/api/authenticate/callback`.
+The control plane README lists every route and variable.
+
+This gives each account its own session and organization-scoped rows. It does
+not change the Agent Server's single-key model; run one Agent Server per tenant
+(or put your own auth proxy in front of `/canvas`) when tenants must not share
+a workspace.
 
 ## Security notes
 

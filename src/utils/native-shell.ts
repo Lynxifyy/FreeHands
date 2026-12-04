@@ -9,6 +9,10 @@
  */
 
 interface CapacitorPluginRegistry {
+  FreeHandsOnDevice?: {
+    start: () => Promise<void>;
+    getMemoryBudgetMb: () => Promise<{ budgetMb: number }>;
+  };
   FreeHandsUpdater?: {
     getInstalledVersion: () => Promise<{ version: string }>;
     downloadAndInstall: (options: { url: string }) => Promise<void>;

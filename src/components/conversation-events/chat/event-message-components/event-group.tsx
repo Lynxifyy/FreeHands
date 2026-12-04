@@ -35,7 +35,13 @@ interface EventGroupProps {
    */
   isFinalized?: boolean;
   /** The fully-rendered event messages to show when the group is expanded. */
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  /**
+   * Builds the expanded content on demand. Prefer this over `children` when
+   * rendering the messages is expensive: collapsed groups then create no
+   * event elements at all.
+   */
+  renderChildren?: () => React.ReactNode;
 }
 
 /**
@@ -64,6 +70,7 @@ export function EventGroup({
   allEvents,
   isFinalized = false,
   children,
+  renderChildren,
 }: EventGroupProps) {
   const { t } = useTranslation("openhands");
   const [expanded, setExpanded] = React.useState(false);
@@ -177,7 +184,7 @@ export function EventGroup({
           data-testid="event-group-content"
         >
           <IsInEventGroupContext.Provider value>
-            {children}
+            {renderChildren ? renderChildren() : children}
           </IsInEventGroupContext.Provider>
         </div>
       )}

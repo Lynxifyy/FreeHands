@@ -59,7 +59,11 @@ async function buildMcpTestRequest(server: MCPServerConfig): Promise<{
   substituted: MCPServerConfig;
 }> {
   const validation = getCredentialValidationForServer(server);
-  const substituted = await substituteRedactedMcpCredentials(server);
+  // A failed encrypted-settings read must not abort the probe: sending the
+  // redacted placeholder lets the server fail the credential check honestly.
+  const substituted = await substituteRedactedMcpCredentials(server).catch(
+    () => server,
+  );
   const serverSpec = toMcpServer(substituted);
   const timeout = getMcpTestTimeout(server);
   return {
@@ -84,13 +88,15 @@ function redactMcpTestResponse(
     };
   }
   if (result.tool_result) {
-    return {
-      ...result,
-      tool_result: {
-        ...result.tool_result,
-        text: redactMcpSecrets(result.tool_result.text, ...redactionSources),
-      },
-    };
+    const toolResult = Object.fromEntries(
+      Object.entries(result.tool_result).map(([key, value]) => [
+        key,
+        typeof value === "string"
+          ? redactMcpSecrets(value, ...redactionSources)
+          : value,
+      ]),
+    ) as typeof result.tool_result;
+    return { ...result, tool_result: toolResult };
   }
   return result;
 }
@@ -207,6 +213,40 @@ class McpService {
       // inside the conversation runtime instead. (Throwing here would block
       // the install flow entirely — see the cloud regression test.)
       if (server.type === "stdio") {
+        const command =
+          typeof server.command === "string" ? server.command.trim() : "";
+        if (!command) {
+          return {
+            ok: false,
+            error: "A command is required for a stdio MCP server",
+            error_kind: "invalid_config",
+          };
+        }
+        if (
+          server.args !== undefined &&
+          (!Array.isArray(server.args) ||
+            server.args.some((arg) => typeof arg !== "string"))
+        ) {
+          return {
+            ok: false,
+            error: "stdio MCP server args must be an array of strings",
+            error_kind: "invalid_config",
+          };
+        }
+        if (
+          server.env !== undefined &&
+          (typeof server.env !== "object" ||
+            server.env === null ||
+            Object.values(server.env).some(
+              (value) => typeof value !== "string",
+            ))
+        ) {
+          return {
+            ok: false,
+            error: "stdio MCP server env must be a string map",
+            error_kind: "invalid_config",
+          };
+        }
         return { ok: true, tools: [] };
       }
       return McpService.testRemoteServerViaCloud(server);
@@ -314,6 +354,13 @@ class McpService {
     // Opened synchronously inside the click handler so popup blockers allow
     // it; every failure path below closes it again.
     let popup: Window | null = window.open("about:blank", "_blank");
+    if (!popup) {
+      return finalize({
+        ok: false,
+        error: "The OAuth popup was blocked; allow popups and try again",
+        error_kind: "popup_blocked",
+      });
+    }
     let transport: McpOAuthTransport | null = null;
     try {
       transport = McpService.createOAuthTransport();
@@ -362,6 +409,7 @@ class McpService {
         }
       }
 
+      popup?.close();
       return {
         ok: false,
         error: "OAuth authorization timed out",

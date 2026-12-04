@@ -920,6 +920,20 @@ describe("static-server.mjs", () => {
       expect(body).toContain('"/canvas"');
     });
 
+    it("injects the bundled skills directory resolved at runtime", async () => {
+      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
+      tempDirs.push(buildDir);
+      writeFileSync(
+        path.join(buildDir, "index.html"),
+        "<html><head></head><body>app</body></html>",
+      );
+
+      const origin = await startServer(buildDir);
+      const body = await (await fetch(`${origin}/`)).text();
+
+      expect(body).toMatch(/window\.__EXTENSIONS_SKILLS_DIR__="[^"]+\/skills"/);
+    });
+
     it("serves static assets from underneath the mount", async () => {
       const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
       tempDirs.push(buildDir);

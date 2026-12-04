@@ -24,7 +24,8 @@ export interface DiscordConnectOutcome {
 
 type DiscordConnectResult =
   | { status: "connected"; guild_id: string | null; guidance: string }
-  | { status: "not_connected"; guidance: string };
+  | { status: "not_connected"; guidance: string }
+  | { status: "error"; error: string; guidance: string };
 
 const CONNECTED_GUIDANCE =
   "The FreeHands bot is now in the server. You can use it over Discord's REST " +
@@ -99,18 +100,35 @@ export async function completeDiscordConnect(
 
   const token = outcome.botToken?.trim();
   if (token) {
-    await SecretsService.createSecret(
-      DISCORD_BOT_TOKEN_SECRET_NAME,
-      token,
-      "Discord bot token",
-    ).catch((error) => {
+    try {
+      await SecretsService.createSecret(
+        DISCORD_BOT_TOKEN_SECRET_NAME,
+        token,
+        "Discord bot token",
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       console.warn(
         `[${CONNECT_DISCORD_TOOL_NAME}] Failed to save the bot token secret:`,
         error,
       );
-      // Fall through: the connect itself still succeeded, so report it; the
-      // agent guidance still points at the secret name for when it exists.
-    });
+      await postClientToolResult(
+        request.conversationId,
+        DISCORD_CONNECT_RESULT_PREFIX,
+        {
+          status: "error",
+          error: message,
+          guidance:
+            "The bot was added to the server, but its token could not be saved. Ask the user to add the token as a secret, then use it as $DISCORD_BOT_TOKEN.",
+        } satisfies DiscordConnectResult,
+      ).catch((reportError) => {
+        console.warn(
+          `[${CONNECT_DISCORD_TOOL_NAME}] Failed to report the connect result:`,
+          reportError,
+        );
+      });
+      return;
+    }
   }
 
   await postClientToolResult(

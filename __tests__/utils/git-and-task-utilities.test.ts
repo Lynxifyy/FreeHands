@@ -299,9 +299,12 @@ describe("constructBranchUrl with malformed repository coordinates", () => {
 
 describe("git action prompts", () => {
   it("returns a stable commit prompt that keeps the configured identity", () => {
-    expect(getGitCommitPrompt()).toBe(
-      "Please review the current changes and create a git commit with a concise, descriptive message. Commit with the repository's configured git identity; do not override git user.name or user.email.",
-    );
+    const prompt = getGitCommitPrompt();
+
+    expect(prompt).toContain("repository's configured git identity");
+    expect(prompt).toContain("do not override git user.name or user.email");
+    expect(prompt).toContain("Do not add a Co-authored-by trailer");
+    expect(prompt).toContain("git commit -F <file>");
   });
 
   it("returns a code review prompt covering bugs, dead code and unfinished work", () => {

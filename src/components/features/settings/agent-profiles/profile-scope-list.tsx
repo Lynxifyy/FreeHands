@@ -12,7 +12,7 @@ interface ProfileScopeListProps {
   items: ProfileScopeItem[];
   selected: string[];
   isDisabled?: boolean;
-  onToggle: (name: string, checked: boolean) => void;
+  onToggle?: (name: string, checked: boolean) => void;
 }
 
 /**
@@ -37,7 +37,9 @@ export function ProfileScopeList({
             name={`${testId}-${name}`}
             isToggled={selected.includes(name)}
             isDisabled={isDisabled}
-            onToggle={(checked) => onToggle(name, checked)}
+            onToggle={
+              onToggle ? (checked) => onToggle(name, checked) : undefined
+            }
           >
             <span className="font-mono">{name}</span>
           </SettingsSwitch>

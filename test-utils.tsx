@@ -10,12 +10,12 @@ import {
   MessageEvent,
   ObservationEvent,
   PlanningFileEditorObservation,
+  SecurityRisk,
 } from "#/types/agent-server/core";
 import {
   NavigationProvider,
   type NavigationContextValue,
 } from "#/context/navigation-context";
-import { SecurityRisk } from "#/types/agent-server/core";
 
 export const useParamsMock = vi.fn(() => ({
   conversationId: "test-conversation-id",
@@ -79,14 +79,15 @@ export function renderWithProviders(
   const navigationValue = createNavigationValue(navigation);
 
   function Wrapper({ children }: PropsWithChildren) {
+    const [queryClient] = React.useState(
+      () =>
+        new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        }),
+    );
+
     return (
-      <QueryClientProvider
-        client={
-          new QueryClient({
-            defaultOptions: { queries: { retry: false } },
-          })
-        }
-      >
+      <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
           <NavigationProvider value={navigationValue}>
             {children}

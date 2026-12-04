@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Download, Smartphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import { MarkdownRenderer } from "#/components/features/markdown/markdown-render
 import { useLatestFreeHandsRelease } from "#/hooks/query/use-latest-freehands-release";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
+import { getAppUpdaterBridge } from "#/utils/app-updater";
 
 /**
  * Android-specific update surface. Rendered inside the existing version card
@@ -17,6 +19,8 @@ export function AndroidUpdateSection() {
   const { t } = useTranslation("openhands");
   const isAndroid = Capacitor.getPlatform() === "android";
   const releaseQuery = useLatestFreeHandsRelease({ enabled: isAndroid });
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState(false);
 
   if (!isAndroid) return null;
 
@@ -50,20 +54,57 @@ export function AndroidUpdateSection() {
         ) : null}
       </div>
 
-      {updateAvailable && release?.apkUrl ? (
-        <a
-          data-testid="android-update-install"
-          href={release.apkUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(
-            "inline-flex w-fit items-center gap-1.5 rounded-md bg-[#3B82F6] px-2.5 py-1.5",
-            "text-xs font-medium text-white transition-colors hover:bg-[#2F6FE0]",
-          )}
-        >
-          <Download className="size-3.5" aria-hidden />
-          {t(I18nKey.SETTINGS$ANDROID_INSTALL)}
-        </a>
+      {updateAvailable && release?.apkUrl
+        ? (() => {
+            const bridge = getAppUpdaterBridge();
+            const installClassName = cn(
+              "inline-flex w-fit items-center gap-1.5 rounded-md bg-[#3B82F6] px-2.5 py-1.5",
+              "text-xs font-medium text-white transition-colors hover:bg-[#2F6FE0]",
+              installing && "cursor-wait opacity-60",
+            );
+            if (!bridge) {
+              return (
+                <a
+                  data-testid="android-update-install"
+                  href={release.apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={installClassName}
+                >
+                  <Download className="size-3.5" aria-hidden />
+                  {t(I18nKey.SETTINGS$ANDROID_INSTALL)}
+                </a>
+              );
+            }
+            return (
+              <button
+                type="button"
+                data-testid="android-update-install"
+                disabled={installing}
+                onClick={async () => {
+                  setInstalling(true);
+                  setInstallError(false);
+                  try {
+                    await bridge.downloadAndInstall(release.apkUrl!);
+                  } catch {
+                    setInstallError(true);
+                  } finally {
+                    setInstalling(false);
+                  }
+                }}
+                className={installClassName}
+              >
+                <Download className="size-3.5" aria-hidden />
+                {t(I18nKey.SETTINGS$ANDROID_INSTALL)}
+              </button>
+            );
+          })()
+        : null}
+
+      {installError ? (
+        <p className="text-xs text-status-error">
+          {t(I18nKey.SETTINGS$ANDROID_UPDATE_CHECK_FAILED)}
+        </p>
       ) : null}
 
       {updateAvailable && release?.body ? (

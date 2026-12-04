@@ -64,9 +64,11 @@ describe("UiPreviewPanel", () => {
     renderPanel();
 
     const frame = screen.getByTestId("ui-preview-frame");
-    // Scripts are allowed by default, but the iframe stays sandboxed without
-    // allow-same-origin so previewed code cannot reach Canvas state.
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    // Workspace URLs keep their origin so cookies, modules and relative
+    // fetches work; scripts still need the explicit sandbox grant.
+    expect(frame.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-same-origin",
+    );
     expect(frame.getAttribute("src")).toContain("app/index.html");
   });
 

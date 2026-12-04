@@ -195,14 +195,16 @@ function FirstRunOnboardingScreen({ onClose }: { onClose: () => void }) {
         data-testid="first-run-onboarding-screen"
         className="min-h-screen bg-canvas-base"
       >
-        <React.Suspense fallback={<AgentServerBootstrapLoading />}>
-          <BackendFormModal
-            mode="add"
-            onClose={onClose}
-            source="manage_backends_modal"
-            hideCloseButton
-          />
-        </React.Suspense>
+        <NavigationProvider value={navigationValue}>
+          <React.Suspense fallback={<AgentServerBootstrapLoading />}>
+            <BackendFormModal
+              mode="add"
+              onClose={onClose}
+              source="manage_backends_modal"
+              hideCloseButton
+            />
+          </React.Suspense>
+        </NavigationProvider>
       </main>
     );
   }

@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,8 +31,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -194,6 +200,21 @@ private fun LiveFeedScreen(
 
         PermissionTierSelector(current = state.permissionTier, onChange = onPermissionTierChange)
 
+        CloudCredentialCard()
+
+        if (state.feedToken.isNotBlank() && state.feedPort > 0) {
+            SelectionContainer(modifier = Modifier.padding(top = 12.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.freehands_feed_endpoint,
+                        state.feedPort,
+                        state.feedToken,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -208,6 +229,49 @@ private fun LiveFeedScreen(
                 Button(onClick = onOpenAccessibilitySettings) {
                     Text(stringResource(R.string.freehands_action_enable_accessibility))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudCredentialCard() {
+    val context = LocalContext.current
+    var apiKey by remember { mutableStateOf(CloudInferenceSettings.apiKey(context)) }
+    var saved by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.freehands_cloud_key_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = {
+                    apiKey = it
+                    saved = false
+                },
+                label = { Text(stringResource(R.string.freehands_cloud_key_label)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Button(
+                onClick = {
+                    CloudInferenceSettings.setApiKey(context, apiKey)
+                    saved = true
+                },
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Text(stringResource(R.string.freehands_cloud_key_save))
+            }
+            if (saved) {
+                Text(
+                    text = stringResource(R.string.freehands_cloud_key_saved),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }

@@ -5,6 +5,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import dev.openhands.agentcanvas.freehands.FreeHandsOnDevicePlugin;
 import dev.openhands.agentcanvas.freehands.FreeHandsUpdaterPlugin;
 
 /**
@@ -30,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FreeHandsUpdaterPlugin.class);
+        registerPlugin(FreeHandsOnDevicePlugin.class);
         super.onCreate(savedInstanceState);
         enterImmersiveMode();
     }

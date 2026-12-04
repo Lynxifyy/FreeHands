@@ -18,7 +18,7 @@ type RefetchInterval = (
     AppConversation | null,
     (string | null)[]
   >,
-) => number;
+) => number | false;
 
 export const useUserConversation = (
   cid: string | null,

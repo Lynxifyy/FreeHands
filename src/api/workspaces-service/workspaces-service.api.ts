@@ -22,8 +22,19 @@ export interface WorkspacesListResponse {
   workspaceParents: LocalWorkspaceParent[];
 }
 
+const clients = new Map<string, WorkspacesClient>();
+
 function client() {
-  return new WorkspacesClient(getAgentServerClientOptions());
+  const options = getAgentServerClientOptions();
+  // Reuse the SDK client so its server-info cache is shared across workspace
+  // calls instead of paying a preflight round trip for every mutation.
+  const key = `${options.host ?? ""}\u0000${options.apiKey ?? ""}`;
+  let instance = clients.get(key);
+  if (!instance) {
+    instance = new WorkspacesClient(options);
+    clients.set(key, instance);
+  }
+  return instance;
 }
 
 function toLocalWorkspacesResponse(

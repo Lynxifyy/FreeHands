@@ -45,6 +45,7 @@ export const useCommitChanges = (
         sessionApiKey,
         gitPath,
         sha,
+        conversationId,
       );
     },
     // A commit's change list is sha-addressed and immutable — never stale,

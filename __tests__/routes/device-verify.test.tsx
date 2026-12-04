@@ -119,7 +119,9 @@ describe("DeviceVerify", () => {
       });
 
       expect(screen.getByText("DEVICE$ENTER_CODE_PROMPT")).toBeInTheDocument();
-      expect(screen.getByLabelText("DEVICE$CODE_INPUT_LABEL")).toBeInTheDocument();
+      expect(
+        screen.getByLabelText("DEVICE$CODE_INPUT_LABEL"),
+      ).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "DEVICE$CONTINUE" }),
       ).toBeInTheDocument();
@@ -145,7 +147,9 @@ describe("DeviceVerify", () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByLabelText("DEVICE$CODE_INPUT_LABEL")).toBeInTheDocument();
+        expect(
+          screen.getByLabelText("DEVICE$CODE_INPUT_LABEL"),
+        ).toBeInTheDocument();
       });
 
       const input = screen.getByLabelText("DEVICE$CODE_INPUT_LABEL");
@@ -242,7 +246,9 @@ describe("DeviceVerify", () => {
         ).toBeInTheDocument();
       });
 
-      const cancelButton = screen.getByRole("button", { name: "DEVICE$CANCEL" });
+      const cancelButton = screen.getByRole("button", {
+        name: "DEVICE$CANCEL",
+      });
       await user.click(cancelButton);
 
       expect(window.close).toHaveBeenCalled();
@@ -542,7 +548,7 @@ describe("DeviceVerify", () => {
       });
     });
 
-    it("should reload page when try again button is clicked", async () => {
+    it("should reset to the authorization form when try again is clicked", async () => {
       const user = userEvent.setup();
       useIsAuthedMock.mockReturnValue({
         data: true,
@@ -556,9 +562,6 @@ describe("DeviceVerify", () => {
         }),
       );
       vi.stubGlobal("fetch", mockFetch);
-
-      const reloadMock = vi.fn();
-      vi.stubGlobal("location", { reload: reloadMock });
 
       render(
         <RouterStub initialEntries={["/device-verify?user_code=INVALID"]} />,
@@ -589,7 +592,9 @@ describe("DeviceVerify", () => {
       });
       await user.click(tryAgainButton);
 
-      expect(reloadMock).toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: "DEVICE$AUTHORIZE" }),
+      ).toBeInTheDocument();
     });
   });
 

@@ -21,8 +21,8 @@ command -v systemctl >/dev/null || die "systemd is required (use README.md's man
 # Compose refuses to start with an unset domain, so fail loudly before pulling.
 # shellcheck source=/dev/null
 set -a; . "$STACK_DIR/.env"; set +a
-[ -n "${FREEFHANDS_DOMAIN:-}" ] || die "FREEFHANDS_DOMAIN is empty in .env"
-[ -n "${FREEFHANDS_SITE_DOMAIN:-}" ] || die "FREEFHANDS_SITE_DOMAIN is empty in .env"
+[ -n "${FREEHANDS_DOMAIN:-}" ] || die "FREEHANDS_DOMAIN is empty in .env"
+[ -n "${FREEHANDS_SITE_DOMAIN:-}" ] || die "FREEHANDS_SITE_DOMAIN is empty in .env"
 
 docker compose --project-directory "$STACK_DIR" pull
 docker compose --project-directory "$STACK_DIR" up -d --remove-orphans
@@ -38,7 +38,7 @@ systemctl enable --now freehands-restart.timer
 
 echo
 printf 'FreeHands is up.\n'
-printf '  app:       https://%s\n' "$FREEFHANDS_DOMAIN"
-printf '  website:   https://%s\n' "$FREEFHANDS_SITE_DOMAIN"
+printf '  app:       https://%s\n' "$FREEHANDS_DOMAIN"
+printf '  website:   https://%s\n' "$FREEHANDS_SITE_DOMAIN"
 printf '  restart:   nightly at 04:00 (systemctl list-timers freehands-restart.timer)\n'
-printf '  pin a tag: FREEFHANDS_VERSION in %s/.env for reproducible deploys\n' "$STACK_DIR"
+printf '  pin a tag: FREEHANDS_VERSION in %s/.env for reproducible deploys\n' "$STACK_DIR"

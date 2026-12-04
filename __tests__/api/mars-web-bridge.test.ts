@@ -11,6 +11,7 @@ const sessionApiKey = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("#/api/agent-server-config", () => ({
   getAgentServerHeaders: (): Record<string, string> =>
     sessionApiKey.value ? { "X-Session-API-Key": sessionApiKey.value } : {},
+  getAgentServerSessionApiKey: () => sessionApiKey.value,
 }));
 
 function jsonResponse(status: number, body: unknown): Response {

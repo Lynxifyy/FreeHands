@@ -39,6 +39,12 @@ target_link_libraries(freehands_core PUBLIC Threads::Threads)
 add_library(freehands_inference STATIC ${FREEHANDS_INFERENCE_SOURCES})
 target_include_directories(freehands_inference PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(freehands_inference PUBLIC Threads::Threads)
+# The decode loop is a tight scalar/NEON mix; release builds get the highest
+# optimization level without fast-math, which would invalidate the softmax
+# NaN guard and the agent's deterministic greedy sampling.
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+  target_compile_options(freehands_inference PRIVATE -O3 -funroll-loops)
+endif()
 
 if(ANDROID)
   add_library(freehands_bridge SHARED src/scrcpy_bridge_jni.cpp)

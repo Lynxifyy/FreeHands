@@ -47,14 +47,14 @@ jobs:
       - name: Set up Node.js with npm cache
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: "24"
           cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -63,7 +63,7 @@ jobs:
           # legacy `tools` package no longer exists in Google's SDK repository
           # (`sdkmanager tools` exits 1), so the job died before any build step.
           # Install only what the build needs instead.
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
       - name: Install dependencies
         run: npm ci
@@ -118,6 +118,7 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Build release APK
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         working-directory: android
         env:
           FREEHANDS_RELEASE_KEYSTORE: ${{ runner.temp }}/signing/freehands-release.jks
@@ -141,8 +142,10 @@ jobs:
           mkdir -p dist-android
           cp android/app/build/outputs/apk/debug/app-debug.apk \
             "dist-android/agent-canvas-${{ steps.version.outputs.name }}-debug.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk \
-            "dist-android/agent-canvas-${{ steps.version.outputs.name }}.apk"
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk \
+              "dist-android/agent-canvas-${{ steps.version.outputs.name }}.apk"
+          fi
           ls -la dist-android
 
       - name: Upload APK artifacts

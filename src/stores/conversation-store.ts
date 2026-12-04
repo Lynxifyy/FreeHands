@@ -5,6 +5,7 @@ import {
   setConversationState,
 } from "#/utils/conversation-local-storage";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import { getAttachmentId } from "#/utils/attachment-id";
 
 export type ConversationTab =
   | "files"
@@ -41,10 +42,14 @@ interface ConversationState {
   commitsAutoExpandSection: CommitsPaneSection | null;
   images: File[];
   files: File[];
-  /** Image file names (e.g. pasted screenshots) to send via file upload instead of vision embed. */
+  /**
+   * Attachment identities (see `getAttachmentId`) marked to send via file
+   * upload instead of vision embed. Loading images may still be marked by
+   * name until their `File` exists.
+   */
   imagesMarkedUploadAsFile: string[];
-  /** Image file names attached in chat (controls per-image upload-as-file UI). */
-  pastedImageNames: string[];
+  /** Stable IDs of images attached in chat (controls per-image upload-as-file UI). */
+  pastedImageIds: string[];
   loadingFiles: string[]; // File names currently being processed
   loadingImages: string[]; // Image names currently being processed
   messageToSend: IMessageToSend | null;
@@ -72,8 +77,8 @@ interface ConversationActions {
   setShouldHideSuggestions: (shouldHideSuggestions: boolean) => void;
   addImages: (images: File[]) => void;
   addFiles: (files: File[]) => void;
-  toggleImageUploadAsFile: (fileName: string) => void;
-  markImagesAsPasted: (fileNames: string[]) => void;
+  toggleImageUploadAsFile: (image: File | string) => void;
+  markImagesAsPasted: (images: File[]) => void;
   removeImage: (index: number) => void;
   removeFile: (index: number) => void;
   clearImages: () => void;
@@ -150,7 +155,7 @@ export const useConversationStore = create<ConversationStore>()(
       images: [],
       files: [],
       imagesMarkedUploadAsFile: [],
-      pastedImageNames: [],
+      pastedImageIds: [],
       loadingFiles: [],
       loadingImages: [],
       messageToSend: null,
@@ -192,7 +197,26 @@ export const useConversationStore = create<ConversationStore>()(
 
       addImages: (images) =>
         set(
-          (state) => ({ images: [...state.images, ...images] }),
+          (state) => {
+            const marked = new Set(state.imagesMarkedUploadAsFile);
+            // A loading image can only be marked by name; once its File
+            // exists, switch to identity so same-named files stay separate.
+            const markedNames = new Set(
+              images
+                .map((image) => image.name)
+                .filter((name) => marked.has(name)),
+            );
+            for (const image of images) {
+              if (markedNames.has(image.name)) {
+                marked.add(getAttachmentId(image));
+              }
+            }
+            markedNames.forEach((name) => marked.delete(name));
+            return {
+              images: [...state.images, ...images],
+              imagesMarkedUploadAsFile: [...marked],
+            };
+          },
           false,
           "addImages",
         ),
@@ -204,14 +228,24 @@ export const useConversationStore = create<ConversationStore>()(
           "addFiles",
         ),
 
-      toggleImageUploadAsFile: (fileName) =>
+      toggleImageUploadAsFile: (image) =>
         set(
           (state) => {
             const marked = new Set(state.imagesMarkedUploadAsFile);
-            if (marked.has(fileName)) {
-              marked.delete(fileName);
+            if (typeof image === "string") {
+              if (marked.has(image)) {
+                marked.delete(image);
+              } else {
+                marked.add(image);
+              }
             } else {
-              marked.add(fileName);
+              const id = getAttachmentId(image);
+              const wasMarked = marked.has(id) || marked.has(image.name);
+              marked.delete(id);
+              marked.delete(image.name);
+              if (!wasMarked) {
+                marked.add(id);
+              }
             }
             return { imagesMarkedUploadAsFile: [...marked] };
           },
@@ -219,11 +253,14 @@ export const useConversationStore = create<ConversationStore>()(
           "toggleImageUploadAsFile",
         ),
 
-      markImagesAsPasted: (fileNames) =>
+      markImagesAsPasted: (images) =>
         set(
           (state) => {
-            const merged = new Set([...state.pastedImageNames, ...fileNames]);
-            return { pastedImageNames: [...merged] };
+            const merged = new Set([
+              ...state.pastedImageIds,
+              ...images.map(getAttachmentId),
+            ]);
+            return { pastedImageIds: [...merged] };
           },
           false,
           "markImagesAsPasted",
@@ -235,16 +272,25 @@ export const useConversationStore = create<ConversationStore>()(
             const removed = state.images[index];
             const newImages = [...state.images];
             newImages.splice(index, 1);
+            // Two attachments can share a file name; the per-File marker goes
+            // with this image, while a name marker only goes with the last
+            // image that still has that name.
+            const nameStillPresent =
+              removed != null &&
+              newImages.some((image) => image.name === removed.name);
+            const removedId = removed ? getAttachmentId(removed) : null;
             return {
               images: newImages,
-              imagesMarkedUploadAsFile: removed
-                ? state.imagesMarkedUploadAsFile.filter(
-                    (name) => name !== removed.name,
+              imagesMarkedUploadAsFile: state.imagesMarkedUploadAsFile.filter(
+                (marker) =>
+                  marker !== removedId &&
+                  (nameStillPresent || marker !== removed?.name),
+              ),
+              pastedImageIds: removed
+                ? state.pastedImageIds.filter(
+                    (id) => id !== getAttachmentId(removed),
                   )
-                : state.imagesMarkedUploadAsFile,
-              pastedImageNames: removed
-                ? state.pastedImageNames.filter((name) => name !== removed.name)
-                : state.pastedImageNames,
+                : state.pastedImageIds,
             };
           },
           false,
@@ -272,7 +318,7 @@ export const useConversationStore = create<ConversationStore>()(
             images: [],
             files: [],
             imagesMarkedUploadAsFile: [],
-            pastedImageNames: [],
+            pastedImageIds: [],
             loadingFiles: [],
             loadingImages: [],
           },
@@ -379,7 +425,7 @@ export const useConversationStore = create<ConversationStore>()(
             images: [],
             files: [],
             imagesMarkedUploadAsFile: [],
-            pastedImageNames: [],
+            pastedImageIds: [],
             loadingFiles: [],
             loadingImages: [],
             messageToSend: null,

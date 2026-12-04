@@ -13,6 +13,7 @@
 
 #include <jni.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -80,12 +81,21 @@ std::string toStdString(JNIEnv* env, jstring value) {
 extern "C" JNIEXPORT jlong JNICALL
 Java_dev_openhands_agentcanvas_freehands_LiteLLMInference_nativeOpen(JNIEnv* env,
                                                                      jclass /*clazz*/,
-                                                                     jstring modelPath) {
+                                                                     jstring modelPath,
+                                                                     jlong memoryBudgetBytes) {
   const std::string path = toStdString(env, modelPath);
   if (path.empty()) {
     return 0;
   }
-  auto engine = std::make_shared<LiteRTEngine>();
+  LiteRTEngine::Config config;
+  if (memoryBudgetBytes > 0) {
+    const auto budget = static_cast<size_t>(memoryBudgetBytes);
+    config.memory_budget_bytes = budget;
+    // Keep activations bounded to a quarter of the budget; the rest is
+    // available to weights and the KV cache.
+    config.pool_bytes = std::min(config.pool_bytes, budget / 4);
+  }
+  auto engine = std::make_shared<LiteRTEngine>(config);
   std::string error;
   if (!engine->loadModel(path, &error)) {
     return 0;

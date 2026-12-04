@@ -240,9 +240,9 @@ test.describe("partial stack: --frontend-only", () => {
 
     // The app should detect the missing backend and show the manage-backends
     // modal or an equivalent unavailable notice.
-    await expect(
-      page.getByTestId("manage-backends-modal"),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("manage-backends-modal")).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });
 
@@ -294,21 +294,16 @@ test.describe("partial stack: --backend-only", () => {
     ).not.toBeNull();
 
     // Verify: /server_info returns 200 (agent-server running)
-    const serverInfoResp = await request.get(
-      `${BACKEND_ONLY_URL}/server_info`,
-    );
+    const serverInfoResp = await request.get(`${BACKEND_ONLY_URL}/server_info`);
     expect(serverInfoResp.status()).toBe(200);
     const serverInfo = await serverInfoResp.json();
     expect(serverInfo).toHaveProperty("version");
 
     // Verify: /api/settings is reachable (may return 401 without key, but not 503)
-    const settingsResp = await request.get(
-      `${BACKEND_ONLY_URL}/api/settings`,
-      {
-        headers: { "X-Session-API-Key": sessionKey },
-        failOnStatusCode: false,
-      },
-    );
+    const settingsResp = await request.get(`${BACKEND_ONLY_URL}/api/settings`, {
+      headers: { "X-Session-API-Key": sessionKey },
+      failOnStatusCode: false,
+    });
     expect(settingsResp.status()).not.toBe(503);
 
     // Verify: automation backend is also running and reachable
@@ -325,10 +320,9 @@ test.describe("partial stack: --backend-only", () => {
     expect(rootResp.status()).toBe(503);
 
     // Verify: a random static-asset-like path also returns 503
-    const assetResp = await request.get(
-      `${BACKEND_ONLY_URL}/assets/index.js`,
-      { failOnStatusCode: false },
-    );
+    const assetResp = await request.get(`${BACKEND_ONLY_URL}/assets/index.js`, {
+      failOnStatusCode: false,
+    });
     expect(assetResp.status()).toBe(503);
   });
 });
@@ -373,17 +367,22 @@ test.describe("partial stack: port conflict", () => {
     // The process should exit non-zero because the port is busy
     const result = await waitForExit(child, 20_000);
 
-    expect(result.timedOut, "Process should exit promptly on port conflict").toBe(
-      false,
-    );
-    expect(result.code, "Process should exit non-zero on port conflict").not.toBe(
-      0,
-    );
+    expect(
+      result.timedOut,
+      "Process should exit promptly on port conflict",
+    ).toBe(false);
+    expect(
+      result.code,
+      "Process should exit non-zero on port conflict",
+    ).not.toBe(0);
 
     // The error message should mention the blocked port
     const text = output.get();
     expect(text).toMatch(
-      new RegExp(`(port\\s+${conflictPort}|${conflictPort}.*in use|EADDRINUSE)`, "i"),
+      new RegExp(
+        `(port\\s+${conflictPort}|${conflictPort}.*in use|EADDRINUSE)`,
+        "i",
+      ),
     );
   });
 

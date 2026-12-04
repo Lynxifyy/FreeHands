@@ -42,6 +42,22 @@ function hasOwnOrigin(path: string): boolean {
  * Bare paths resolve against the origin root and land on whatever other app
  * owns that path.
  */
+/**
+ * Remove the Canvas base path from a router pathname so settings and nav
+ * comparisons see `/settings/llm` whether the app is mounted at `/` or
+ * `/canvas`.
+ */
+export function stripAgentCanvasBasePath(pathname: string): string {
+  const basePath = getAgentCanvasBasePath();
+  if (
+    basePath &&
+    (pathname === basePath || pathname.startsWith(`${basePath}/`))
+  ) {
+    return pathname.slice(basePath.length) || "/";
+  }
+  return pathname;
+}
+
 export function buildAgentCanvasPath(path: string): string {
   if (hasOwnOrigin(path)) return path;
 

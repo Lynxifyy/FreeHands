@@ -493,7 +493,7 @@ describe("useCreateConversation", () => {
       const queryClient = new QueryClient();
       queryClient.setQueryData(
         AGENT_PROFILES_QUERY_KEYS.detail("local-1", null, profile.name),
-        { profile: { ...profile, secret_refs: null } },
+        { profile: { ...profile, secret_refs: [] } },
         { updatedAt: 1 },
       );
 

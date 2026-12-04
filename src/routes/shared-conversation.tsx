@@ -13,6 +13,9 @@ import { handleEventForUI } from "#/utils/handle-event-for-ui";
 import { OpenHandsEvent } from "#/types/agent-server/core";
 import { OpenHandsLogoButton } from "#/components/shared/buttons/openhands-logo-button";
 import { useInfiniteScroll } from "#/hooks/use-infinite-scroll";
+import { useSyncDocumentLanguage } from "#/hooks/use-sync-document-language";
+import { isMacDesktopShell } from "#/utils/desktop-shell";
+import { useDesktopFullScreen } from "#/hooks/use-desktop-full-screen";
 
 /**
  * Resolve the creator's email through the active cloud org, following the
@@ -30,6 +33,9 @@ export default function SharedConversation() {
   const { t } = useTranslation("openhands");
   const { conversationId } = useParams<{ conversationId: string }>();
   const active = useActiveBackend();
+  const isFullScreen = useDesktopFullScreen();
+  const showTitleBarBand = isMacDesktopShell() && !isFullScreen;
+  useSyncDocumentLanguage();
 
   const {
     data: conversation,
@@ -90,7 +96,18 @@ export default function SharedConversation() {
   }
 
   return (
-    <div className="h-screen bg-canvas-base text-contrast flex flex-col">
+    <div
+      className={`h-screen bg-canvas-base text-contrast flex flex-col ${
+        showTitleBarBand ? "pt-7" : ""
+      }`}
+    >
+      {showTitleBarBand ? (
+        <div
+          data-testid="titlebar-drag-region"
+          aria-hidden="true"
+          className="app-region-drag fixed inset-x-0 top-0 z-50 h-7"
+        />
+      ) : null}
       {/* Header with logo, conversation title and branch info */}
       <div className="border-b border-border-subtle p-4 flex-shrink-0">
         <div className="max-w-4xl mx-auto flex items-start gap-4">

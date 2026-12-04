@@ -123,13 +123,31 @@ export function createTunnelRegistry({
    *   pick a new one.
    * @param {string} [options.owner] Opaque tag for detachOwnedBy(), e.g. the
    *   credential the tunnel dials with.
+   * @param {boolean} [options.multiplex] Let the tunnel reuse one upstream
+   *   WebSocket when the server negotiates the multiplex protocol.
    * @returns {Promise<TunnelEntrySnapshot>}
    */
   async function attach(options) {
-    const { sessionId, remotePort, getAccessToken, apiUrl, localPort, owner } =
-      options;
+    const {
+      sessionId,
+      remotePort,
+      getAccessToken,
+      apiUrl,
+      localPort,
+      owner,
+      multiplex,
+    } = options;
     if (!sessionId) {
       throw new Error("sessionId is required");
+    }
+    if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
+      throw new Error("remotePort must be an integer between 1 and 65535");
+    }
+    if (
+      localPort !== undefined &&
+      (!Number.isInteger(localPort) || localPort < 0 || localPort > 65535)
+    ) {
+      throw new Error("localPort must be an integer between 0 and 65535");
     }
 
     const existing = entries.get(sessionId);
@@ -176,6 +194,7 @@ export function createTunnelRegistry({
         getAccessToken,
         apiUrl,
         localPort,
+        multiplex,
       });
       entry.tunnel = tunnel;
       entry.status = "connected";

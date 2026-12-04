@@ -175,9 +175,9 @@ export function createMarsApiClient({
   async function request(
     method,
     path,
-    { query, timeoutMs, body, signal } = {},
+    { query, timeoutMs, body, signal, token: tokenOverride } = {},
   ) {
-    const token = await getToken();
+    const token = tokenOverride ?? (await getToken());
     if (!token) {
       throw new MarsApiError("Not signed in to DigitalOcean.", { status: 401 });
     }
@@ -227,9 +227,13 @@ export function createMarsApiClient({
 
     /** @param {{ signal?: AbortSignal }} [options] */
     async getSession(sessionId, { signal } = {}) {
-      const body = await request("GET", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}`, {
-        signal,
-      });
+      const body = await request(
+        "GET",
+        `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}`,
+        {
+          signal,
+        },
+      );
       return body?.session ?? null;
     },
 
@@ -262,7 +266,10 @@ export function createMarsApiClient({
 
     /** Full config, including the parsed `manifest` the list omits. */
     async getAgentConfig(configId) {
-      const body = await request("GET", `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}`);
+      const body = await request(
+        "GET",
+        `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}`,
+      );
       return body?.config ?? null;
     },
 
@@ -307,14 +314,21 @@ export function createMarsApiClient({
     },
 
     async pauseSession(sessionId) {
-      await request("POST", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/pause`);
+      await request(
+        "POST",
+        `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/pause`,
+      );
     },
 
     /** @param {{ signal?: AbortSignal }} [options] */
     async resumeSession(sessionId, { signal } = {}) {
-      await request("POST", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/resume`, {
-        signal,
-      });
+      await request(
+        "POST",
+        `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}/resume`,
+        {
+          signal,
+        },
+      );
     },
 
     /**
@@ -323,7 +337,10 @@ export function createMarsApiClient({
      * holds the session (retry later); 423 for a staff-locked session.
      */
     async destroySession(sessionId) {
-      await request("DELETE", `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}`);
+      await request(
+        "DELETE",
+        `${SESSIONS_PATH}/${encodeMarsId(sessionId, "session id")}`,
+      );
     },
 
     /**
@@ -332,7 +349,10 @@ export function createMarsApiClient({
      * but no new ones can be created from the config.
      */
     async deleteAgentConfig(configId) {
-      await request("DELETE", `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}`);
+      await request(
+        "DELETE",
+        `${CONFIGS_PATH}/${encodeMarsId(configId, "config id")}`,
+      );
     },
 
     /**
@@ -341,8 +361,11 @@ export function createMarsApiClient({
      * refused by the `mars_preview` / `mars_access_ric1` feature flippers, so
      * validating the string shape alone would report success too early.
      */
-    async verifyAccess() {
-      await request("GET", SESSIONS_PATH, { query: { page_size: 1 } });
+    async verifyAccess(token) {
+      await request("GET", SESSIONS_PATH, {
+        query: { page_size: 1 },
+        ...(token ? { token } : {}),
+      });
     },
   };
 }

@@ -118,10 +118,18 @@ class AcpService {
   static async getAuthStatus(server: string): Promise<AcpAuthStatus> {
     const probe = ACP_AUTH_PROBES[server];
     if (!probe) return "unknown";
-    const out = await new BashClient(
-      getAgentServerClientOptions(),
-    ).executeCommand(probe.command, undefined, PROBE_TIMEOUT_SECONDS);
-    return probe.classify(out);
+    const client = new BashClient(getAgentServerClientOptions());
+    try {
+      return probe.classify(
+        await client.executeCommand(
+          probe.command,
+          undefined,
+          PROBE_TIMEOUT_SECONDS,
+        ),
+      );
+    } finally {
+      client.close();
+    }
   }
 
   /**
@@ -135,10 +143,9 @@ class AcpService {
     /** How to launch it: the global binary, or `npx` when only Node exists. */
     runner: "opencode" | "npx" | null;
   }> {
+    const client = new BashClient(getAgentServerClientOptions());
     try {
-      const out = await new BashClient(
-        getAgentServerClientOptions(),
-      ).executeCommand(
+      const out = await client.executeCommand(
         "if command -v opencode >/dev/null 2>&1; then echo opencode; " +
           "elif command -v npx >/dev/null 2>&1; then echo npx; else echo missing; fi",
         undefined,
@@ -152,6 +159,8 @@ class AcpService {
       return { installed, authenticated, runner };
     } catch {
       return { installed: null, authenticated: "unknown", runner: null };
+    } finally {
+      client.close();
     }
   }
 
@@ -164,10 +173,15 @@ class AcpService {
     secretNames: readonly string[],
   ): Promise<ACPModelDiscovery> {
     const { host, apiKey } = getAgentServerClientOptions();
-    return new ACPClient({ host, apiKey }).discoverModels({
-      agent_settings: { agent_kind: "acp", acp_server: server },
-      secrets: buildCustomSecrets(secretNames.map((name) => ({ name }))),
-    });
+    const client = new ACPClient({ host, apiKey });
+    try {
+      return await client.discoverModels({
+        agent_settings: { agent_kind: "acp", acp_server: server },
+        secrets: buildCustomSecrets(secretNames.map((name) => ({ name }))),
+      });
+    } finally {
+      client.close();
+    }
   }
 }
 

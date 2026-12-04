@@ -33,7 +33,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
-import { resolveDownloadArches, resourceDirName } from "./download-arch-utils.mjs";
+import {
+  resolveDownloadArches,
+  resourceDirName,
+} from "./download-arch-utils.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, "..");
@@ -41,7 +44,7 @@ const projectRoot = join(__dirname, "..");
 // ── Platform detection ─────────────────────────────────────────────────────────
 
 const PLATFORM = process.platform; // 'darwin' | 'linux' | 'win32'
-const ARCH = process.arch;         // 'x64' | 'arm64'
+const ARCH = process.arch; // 'x64' | 'arm64'
 
 /**
  * Map arch → uv's published release target for the given platform.
@@ -91,7 +94,7 @@ async function resolveVersion() {
   }
   const data = await fetchJson(
     "https://api.github.com/repos/astral-sh/uv/releases/latest",
-    headers
+    headers,
   );
   const version = data.tag_name?.replace(/^v/, "");
   if (!version) throw new Error("Could not parse uv version from GitHub API");
@@ -182,10 +185,15 @@ async function main() {
     );
     const filename = `${spec.target}.${spec.ext}`;
     const url = `https://github.com/astral-sh/uv/releases/download/${version}/${filename}`;
-    const tmpFile = join(tmpdir(), `uv-download-${arch}-${Date.now()}.${spec.ext}`);
+    const tmpFile = join(
+      tmpdir(),
+      `uv-download-${arch}-${Date.now()}.${spec.ext}`,
+    );
     const extractDir = join(tmpdir(), `uv-extract-${arch}-${Date.now()}`);
 
-    console.log(`[download-uv] Downloading uv v${version} for ${PLATFORM}/${arch}`);
+    console.log(
+      `[download-uv] Downloading uv v${version} for ${PLATFORM}/${arch}`,
+    );
 
     try {
       mkdirSync(outDir, { recursive: true });
@@ -216,8 +224,12 @@ async function main() {
       }
     } finally {
       // Clean up temp files (best-effort)
-      try { rmSync(tmpFile, { force: true }); } catch {}
-      try { rmSync(extractDir, { recursive: true, force: true }); } catch {}
+      try {
+        rmSync(tmpFile, { force: true });
+      } catch {}
+      try {
+        rmSync(extractDir, { recursive: true, force: true });
+      } catch {}
     }
   }
 
@@ -229,7 +241,10 @@ async function main() {
 // to exercise getPlatformSpec with zero network I/O. process.argv[1] is
 // undefined when the module is plain-imported (vitest), and
 // pathToFileURL(undefined) would throw, so guard on it first.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch((err) => {
     console.error("[download-uv] Error:", err.message);
     process.exit(1);

@@ -28,6 +28,7 @@ Usage:
   phone.sh create [name]   create an Android phone and print its id + viewer URL
   phone.sh observe <id>    print the current screen
   phone.sh shot <id> <out> save a screenshot PNG to <out>
+  phone.sh act <id> <json> run a JSON array of actions
   phone.sh park <id>       park the phone (free, keeps state)
   phone.sh delete <id>     delete the phone
 USAGE
@@ -38,25 +39,40 @@ case "$cmd" in
   create)
     name="${2:-freehands-review}"
     body="$(jq -nc --arg name "$name" '{name: $name}')"
-    curl -sS -X POST "${api}/phones?wait=ready" "${auth[@]}" \
+    curl -fsS -X POST "${api}/phones?wait=ready" "${auth[@]}" \
       -H 'content-type: application/json' -d "$body"
     ;;
   observe)
     id="$(require_id "${2:-}")"
-    curl -sS "${api}/phones/${id}/observe" "${auth[@]}"
+    curl -fsS "${api}/phones/${id}/observe" "${auth[@]}"
     ;;
   shot)
     id="$(require_id "${2:-}")"
-    curl -sS "${api}/phones/${id}/screenshot" "${auth[@]}" -o "${3:?output path required}"
-    echo "saved ${3}"
+    out="${3:?output path required}"
+    mkdir -p "$(dirname "$out")"
+    curl -fsS "${api}/phones/${id}/screenshot" "${auth[@]}" -o "$out"
+    if ! file --brief --mime-type "$out" | grep -q '^image/png$'; then
+      echo "screenshot response was not a PNG" >&2
+      rm -f "$out"
+      exit 1
+    fi
+    echo "saved ${out}"
+    ;;
+  act)
+    id="$(require_id "${2:-}")"
+    payload="${3:?actions JSON required}"
+    jq -e 'type == "array"' >/dev/null <<<"$payload"
+    curl -fsS -X POST "${api}/phones/${id}/actions" "${auth[@]}" \
+      -H 'content-type: application/json' \
+      -d "$(jq -nc --argjson actions "$payload" '{actions: $actions}')"
     ;;
   park)
     id="$(require_id "${2:-}")"
-    curl -sS -X POST "${api}/phones/${id}/park" "${auth[@]}"
+    curl -fsS -X POST "${api}/phones/${id}/park" "${auth[@]}"
     ;;
   delete)
     id="$(require_id "${2:-}")"
-    curl -sS -X DELETE "${api}/phones/${id}" "${auth[@]}"
+    curl -fsS -X DELETE "${api}/phones/${id}" "${auth[@]}"
     ;;
   *)
     usage
