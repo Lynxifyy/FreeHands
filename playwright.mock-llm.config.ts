@@ -162,7 +162,7 @@ export default defineConfig({
       // because the dev automation backend does not enforce session-key
       // auth on the list endpoint (confirmed in CI).
       url: `http://127.0.0.1:${INGRESS_PORT}/api/automation/v1`,
-      timeout: 180_000, // allow extra time for build + agent-server + automation startup
+      timeout: 300_000, // cold uvx installs of the pinned SDK/LiteLLM forks can take minutes
       reuseExistingServer: !process.env.CI,
       // Without this, Playwright tears the webServer down with
       // process.kill(-pid, "SIGKILL"), which the stack cannot catch. Its

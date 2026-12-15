@@ -1503,12 +1503,13 @@ async function main(options = {}) {
     // launcher where npm is not needed at runtime in static mode.
     skipNpmCheck = false,
     // How long to wait for the agent-server's `/server_info` to return 200
-    // before continuing. Defaults to 60 s, which is fine for warm-cache dev
-    // workflows. The Electron desktop launcher bumps this to several minutes
-    // because first-launch on a fresh machine runs `uvx` to download Python
-    // and install `openhands-agent-server` from PyPI, which can take much
-    // longer than 60 s on a slow network.
-    agentServerReadyTimeoutMs = 60_000,
+    // before continuing. A cold `uvx` install of the pinned SDK/LiteLLM forks
+    // can take minutes, so the default leaves enough room for CI and first
+    // launch. `OH_AGENT_SERVER_READY_TIMEOUT_MS` overrides it.
+    agentServerReadyTimeoutMs = Number.parseInt(
+      process.env.OH_AGENT_SERVER_READY_TIMEOUT_MS ?? "",
+      10,
+    ) || 180_000,
     // Optional `(name, line, level)` callback that receives every service log
     // line (stdout, stderr, and lifecycle events) emitted by any spawned
     // backend process. Used by the Electron loading screen to surface uvx
