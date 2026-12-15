@@ -71,6 +71,34 @@ export function ModelSelector({
     () => providerModels.filter((m) => !m.verified),
     [providerModels],
   );
+  // A saved profile can name a model the backend catalog does not list yet
+  // (e.g. a newly released or gateway-only id). Keep that model selectable and
+  // visible instead of rendering an empty box the user cannot recognize.
+  const displayUnverifiedModels = React.useMemo(() => {
+    if (
+      !selectedModel ||
+      isLoadingModels ||
+      providerModels.some((m) => m.name === selectedModel)
+    ) {
+      return unverifiedModels;
+    }
+    return [
+      ...unverifiedModels,
+      {
+        provider: selectedProvider,
+        name: selectedModel,
+        verified: false,
+        free: false,
+        default: false,
+      },
+    ];
+  }, [
+    isLoadingModels,
+    providerModels,
+    selectedModel,
+    selectedProvider,
+    unverifiedModels,
+  ]);
 
   // DB-driven set of free model names for the selected provider. Mirrors the
   // `verified` flag: the frontend no longer hardcodes which models are free.
@@ -271,12 +299,12 @@ export function ModelSelector({
                 </AutocompleteItem>
               ))}
             </AutocompleteSection>
-            {unverifiedModels.length > 0 ? (
+            {displayUnverifiedModels.length > 0 ? (
               <AutocompleteSection
                 title={t(I18nKey.MODEL_SELECTOR$OTHERS)}
                 classNames={{ heading: "text-muted" }}
               >
-                {unverifiedModels.map((model) => (
+                {displayUnverifiedModels.map((model) => (
                   <AutocompleteItem
                     data-testid={`model-item-${model.name}`}
                     key={model.name}

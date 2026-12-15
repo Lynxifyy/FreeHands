@@ -46,6 +46,13 @@ export function setColorTheme(key: ColorThemeKey): void {
 const THEME_STYLE_TAG_ID = "oh-color-theme-override";
 
 /**
+ * Stable class the app shell puts on its decorative backdrop element. The
+ * theme stylesheet paints it, so a theme change recolors the backdrop without
+ * React re-rendering.
+ */
+export const THEME_BACKDROP_CLASS = "fh-theme-backdrop";
+
+/**
  * Apply a theme by injecting (or replacing) a <style> tag that overrides
  * both our custom --cool-grey-* primitives and HeroUI's --heroui-* tokens.
  *
@@ -73,7 +80,7 @@ export function getColorThemeCss(key: ColorThemeKey): string {
   const theme = Object.hasOwn(COLOR_THEMES, key)
     ? COLOR_THEMES[key]
     : COLOR_THEMES[DEFAULT_COLOR_THEME];
-  const { appearance, scale, heroui, tokens = {} } = theme;
+  const { appearance, scale, heroui, tokens = {}, backdrop } = theme;
 
   const scaleDecls = Object.entries(scale)
     .map(([p, v]) => `  ${p}: ${v};`)
@@ -89,6 +96,17 @@ export function getColorThemeCss(key: ColorThemeKey): string {
     .map(([p, v]) => `  ${p}: ${v};`)
     .join("\n");
 
+  const backdropDecls = backdrop
+    ? [
+        `  background-color: ${backdrop.color ?? "transparent"};`,
+        `  background-image: ${backdrop.image};`,
+        `  background-size: ${backdrop.size ?? "cover"};`,
+        `  background-position: ${backdrop.position ?? "center"};`,
+        `  background-repeat: ${backdrop.repeat ?? "no-repeat"};`,
+        `  opacity: ${backdrop.opacity ?? 1};`,
+      ].join("\n")
+    : "  background-color: transparent;\n  background-image: none;";
+
   // Target both selectors for heroui vars:
   //   [data-agent-server-ui] — covers document.body (portal destination) so
   //     portalled popover/listbox content inherits the overridden values.
@@ -100,6 +118,7 @@ export function getColorThemeCss(key: ColorThemeKey): string {
   return [
     `[data-agent-server-ui][data-agent-server-ui] {\n  color-scheme: ${appearance};\n${scaleDecls}\n${herouiDecls}\n${tokenDecls}\n}`,
     `[data-agent-server-ui] [data-theme][data-theme] {\n  color-scheme: ${appearance};\n${herouiDecls}\n}`,
+    `[data-agent-server-ui][data-agent-server-ui] .${THEME_BACKDROP_CLASS} {\n${backdropDecls}\n}`,
   ].join("\n");
 }
 

@@ -23,7 +23,7 @@ import { ONBOARDING_COMPLETED_STORAGE_KEY } from "#/components/features/onboardi
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { SidebarOnboardingChecklist } from "#/components/features/sidebar/sidebar-onboarding-checklist";
 import {
-  OPENHANDS_SLACK_COMMUNITY_URL,
+  FREEHANDS_GITHUB_URL,
   SIDEBAR_ONBOARDING_CHECKLIST_CUSTOMIZE_EXPLORED_STORAGE_KEY,
   SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
@@ -156,7 +156,7 @@ describe("SidebarOnboardingChecklist", () => {
     ).toHaveAttribute("href", "/settings/agents");
     expect(
       screen.getByTestId("sidebar-onboarding-checklist-item-join-slack"),
-    ).toHaveAttribute("href", OPENHANDS_SLACK_COMMUNITY_URL);
+    ).toHaveAttribute("href", FREEHANDS_GITHUB_URL);
     expect(
       screen.getByTestId("sidebar-onboarding-checklist-item-join-slack"),
     ).toHaveAttribute("target", "_blank");
@@ -168,7 +168,7 @@ describe("SidebarOnboardingChecklist", () => {
     ).toBeInTheDocument();
   });
 
-  it("marks Join Slack complete after the invite link is clicked", async () => {
+  it("marks the community item complete after the GitHub link is clicked", async () => {
     const user = userEvent.setup();
     renderChecklist();
 
@@ -374,7 +374,7 @@ describe("SidebarOnboardingChecklist", () => {
         ([name]) => name === "onboarding_link_clicked",
       );
 
-    it("captures a single onboarding_link_clicked when the Join Slack row is clicked", async () => {
+    it("captures a single onboarding_link_clicked when the community row is clicked", async () => {
       const user = userEvent.setup();
       renderChecklist();
 

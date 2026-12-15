@@ -82,7 +82,7 @@ describe("SidebarOnboardingChecklistItemPreview", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the Slack preview as an external invite action", () => {
+  it("renders the community preview as an external GitHub action", () => {
     renderPreview("join-slack");
 
     expect(
@@ -92,7 +92,7 @@ describe("SidebarOnboardingChecklistItemPreview", () => {
       screen.getByTestId(
         "sidebar-onboarding-checklist-preview-action-join-slack",
       ),
-    ).toHaveAttribute("href", "https://openhands.dev/joinslack");
+    ).toHaveAttribute("href", "https://github.com/Lynxifyy/FreeHands");
     expect(
       screen.getByTestId(
         "sidebar-onboarding-checklist-preview-action-join-slack",
@@ -102,6 +102,6 @@ describe("SidebarOnboardingChecklistItemPreview", () => {
       screen.getByTestId(
         "sidebar-onboarding-checklist-preview-docs-join-slack",
       ),
-    ).toHaveAttribute("href", "https://docs.openhands.dev/overview/community");
+    ).toHaveAttribute("href", "https://github.com/Lynxifyy/FreeHands#readme");
   });
 });

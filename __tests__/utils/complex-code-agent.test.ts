@@ -46,6 +46,15 @@ describe("complex code agent", () => {
     });
   });
 
+  it("pins the npx runner in the settings fallback when the probe found it", () => {
+    expect(complexCodeAgentSettingsDiff("npx")).toMatchObject({
+      agent_kind: "acp",
+      acp_server: "opencode",
+      acp_command: "npx",
+      acp_args: expect.arrayContaining(["acp"]),
+    });
+  });
+
   it("builds the built-in agent diff for leaving complex mode", () => {
     expect(builtInAgentSettingsDiff()).toEqual({ agent_kind: "openhands" });
   });

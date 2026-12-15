@@ -134,4 +134,12 @@ export const lightPlus: ColorThemeDefinition = {
   scale: LIGHT_PLUS_SCALE,
   heroui: LIGHT_PLUS_HEROUI,
   tokens: LIGHT_PLUS_TOKENS,
+  backdrop: {
+    color: "#FFFFFF",
+    image: [
+      "radial-gradient(1000px 700px at 12% -10%, rgba(59,130,246,0.08), transparent 60%)",
+      "radial-gradient(880px 640px at 100% 0%, rgba(99,102,241,0.06), transparent 58%)",
+      "radial-gradient(760px 560px at 50% 120%, rgba(148,163,184,0.10), transparent 62%)",
+    ].join(", "),
+  },
 };

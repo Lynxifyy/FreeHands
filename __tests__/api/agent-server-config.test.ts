@@ -30,6 +30,8 @@ afterEach(() => {
     .__AGENT_CANVAS_SESSION_API_KEY__;
   delete (window as unknown as Record<string, unknown>)
     .__AGENT_CANVAS_LOCK_TO_CLOUD__;
+  delete (window as unknown as Record<string, unknown>)
+    .__FREEHANDS_CLOUD_HOST__;
   Object.defineProperty(window, "location", {
     configurable: true,
     value: ORIGINAL_LOCATION,
@@ -49,6 +51,15 @@ describe("agent server config", () => {
     vi.stubEnv("VITE_BACKEND_BASE_URL", "");
 
     expect(getAgentServerBaseUrl()).toBe("https://work-1.example.dev");
+  });
+
+  it("prefills the Docker agent server on a static Pages bundle", () => {
+    mockWindowLocation("https://lynxifyy.github.io/FreeHands/app/");
+    vi.stubEnv("VITE_BACKEND_BASE_URL", "");
+    (window as unknown as Record<string, unknown>).__FREEHANDS_CLOUD_HOST__ =
+      "https://app.all-hands.dev";
+
+    expect(getAgentServerBaseUrl()).toBe("http://localhost:8000");
   });
 
   it("does not rewrite localhost backend URLs to the browser origin", () => {

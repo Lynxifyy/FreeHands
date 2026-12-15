@@ -32,4 +32,12 @@ export const freehandsDawn = createLightTheme({
     statusError: "#B3261E",
     danger: "#A83A0C",
   },
+  backdrop: {
+    color: "#FFFBF7",
+    image: [
+      "radial-gradient(1000px 700px at 8% -10%, rgba(224,122,95,0.16), transparent 60%)",
+      "radial-gradient(880px 640px at 100% 0%, rgba(242,166,90,0.14), transparent 58%)",
+      "radial-gradient(760px 560px at 50% 120%, rgba(255,214,165,0.30), transparent 62%)",
+    ].join(", "),
+  },
 });

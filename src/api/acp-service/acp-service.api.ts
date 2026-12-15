@@ -145,15 +145,26 @@ class AcpService {
   }> {
     const client = new BashClient(getAgentServerClientOptions());
     try {
+      // The agent-server's non-interactive shell can miss PATH entries a login
+      // shell would have (nvm, Homebrew, ~/.opencode/bin), which used to report
+      // OpenCode as "missing" on machines that had it. Probe the usual install
+      // locations explicitly before giving up.
       const out = await client.executeCommand(
-        "if command -v opencode >/dev/null 2>&1; then echo opencode; " +
-          "elif command -v npx >/dev/null 2>&1; then echo npx; else echo missing; fi",
+        'export PATH="$HOME/.opencode/bin:$HOME/.local/share/opencode/bin:$HOME/.npm-global/bin:$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"; ' +
+          "if command -v opencode >/dev/null 2>&1; then echo opencode; " +
+          "elif command -v npx >/dev/null 2>&1; then echo npx; " +
+          "elif command -v npm >/dev/null 2>&1; then echo npm; " +
+          "else echo missing; fi",
         undefined,
         PROBE_TIMEOUT_SECONDS,
       );
       const token = (out.stdout ?? "").trim();
       const runner =
-        token === "opencode" ? "opencode" : token === "npx" ? "npx" : null;
+        token === "opencode"
+          ? "opencode"
+          : token === "npx" || token === "npm"
+            ? "npx"
+            : null;
       const installed = token === "missing" ? false : runner ? true : null;
       const authenticated = await this.getAuthStatus("opencode");
       return { installed, authenticated, runner };

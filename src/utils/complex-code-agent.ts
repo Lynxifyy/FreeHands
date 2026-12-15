@@ -63,10 +63,26 @@ export function complexCodeAgentProfile(
 
 /**
  * The agent-settings diff equivalent of {@link complexCodeAgentProfile}, used
- * as a fallback on backends where agent profiles aren't available.
+ * as a fallback on backends where agent profiles aren't available. When a
+ * runner is known, pin it in the diff too so the fallback can still launch
+ * OpenCode through `npx` instead of assuming a global binary.
  */
-export function complexCodeAgentSettingsDiff(): Record<string, unknown> | null {
-  return buildAcpAgentSettingsDiff(COMPLEX_CODE_AGENT_PROVIDER);
+export function complexCodeAgentSettingsDiff(
+  runner: OpenCodeRunner = null,
+): Record<string, unknown> | null {
+  const base = buildAcpAgentSettingsDiff(COMPLEX_CODE_AGENT_PROVIDER);
+  if (!base) return null;
+  // Only pin a command when the probe actually resolved one; otherwise keep
+  // the provider's own default so the diff matches `acp_command: []`.
+  const command =
+    runner === "npx"
+      ? ["npx", "-y", OPENCODE_NPX_PACKAGE, "acp"]
+      : runner === "opencode"
+        ? ["opencode", "acp"]
+        : null;
+  return command
+    ? { ...base, acp_command: command[0], acp_args: command.slice(1) }
+    : base;
 }
 
 /** The agent-settings diff that returns a conversation to the built-in agent. */

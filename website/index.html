@@ -37,6 +37,7 @@
 
         <nav class="site-nav" aria-label="Primary">
           <a href="#features">Features</a>
+          <a href="#cloud">Cloud</a>
           <a href="#modes">Modes</a>
           <a href="#automations">Automations</a>
           <a href="#install">Install</a>
@@ -151,6 +152,61 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="cloud" class="section section-alt cloud-section">
+        <div class="shell cloud-inner">
+          <div class="cloud-copy">
+            <p class="eyebrow">Cloud mode</p>
+            <h2>Use FreeHands in your browser</h2>
+            <p class="section-lede">
+              Cloud mode runs the same Canvas UI you just read about, served from this site.
+              Point it at your own agent server or a FreeHands Cloud host and start a
+              conversation without installing anything.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="./app/">Launch in browser</a>
+              <a class="button button-ghost" href="#install">Self-host it instead</a>
+            </div>
+            <p class="cloud-note">
+              The first launch asks for your agent server URL and key. They stay in this
+              browser's local storage and are sent only to the server you name.
+            </p>
+          </div>
+
+          <form class="cloud-form" id="cloud-connect-form">
+            <h3>Connect an agent server</h3>
+            <label>
+              <span>Server URL</span>
+              <input
+                name="host"
+                type="url"
+                inputmode="url"
+                placeholder="http://localhost:8000"
+                autocomplete="url"
+                required
+              />
+            </label>
+            <label>
+              <span>Session API key</span>
+              <input
+                name="key"
+                type="password"
+                autocomplete="off"
+                placeholder="paste the key your agent server printed (self-hosted only)"
+              />
+            </label>
+            <label>
+              <span>Backend type</span>
+              <select name="kind">
+                <option value="local">Self-hosted agent server</option>
+                <option value="cloud">FreeHands Cloud</option>
+              </select>
+            </label>
+            <button class="button button-primary" type="submit">Open Canvas</button>
+            <p class="cloud-status" id="cloud-status" role="status"></p>
+          </form>
         </div>
       </section>
 
@@ -390,6 +446,58 @@
           }
         });
       });
+
+      // Cloud mode launcher: seed the Canvas backend registry so the in-browser
+      // app opens on the server the visitor names. The app stores the same
+      // shape, so this is the supported way to hand it a backend from outside.
+      const cloudForm = document.getElementById("cloud-connect-form");
+      if (cloudForm) {
+        cloudForm.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const data = new FormData(cloudForm);
+          const host = String(data.get("host") || "")
+            .trim()
+            .replace(/\/+$/, "");
+          const apiKey = String(data.get("key") || "").trim();
+          const kind = data.get("kind") === "cloud" ? "cloud" : "local";
+          const status = document.getElementById("cloud-status");
+
+          if (!/^https?:\/\//i.test(host)) {
+            status.textContent = "Enter a full URL starting with http:// or https://.";
+            return;
+          }
+
+          if (kind === "local" && !apiKey) {
+            status.textContent = "Enter the session API key printed by your agent server.";
+            return;
+          }
+
+          const backend = {
+            id: "web-mode",
+            name: kind === "cloud" ? "FreeHands Cloud" : "Agent server",
+            host,
+            apiKey,
+            kind,
+            // FreeHands Cloud signs in through the browser (OAuth cookie);
+            // a self-hosted agent server authenticates with its session key.
+            authMode: kind === "cloud" ? "cookie" : "api-key",
+          };
+          const selection = JSON.stringify({ backendId: backend.id, orgId: null });
+
+          try {
+            localStorage.setItem("openhands-backends", JSON.stringify([backend]));
+            localStorage.setItem("openhands-active-backend", selection);
+            sessionStorage.setItem("openhands-active-backend", selection);
+          } catch {
+            status.textContent =
+              "This browser blocked local storage. Open Canvas and add the backend there instead.";
+            return;
+          }
+
+          status.textContent = "Opening Canvas…";
+          window.location.href = `./app/?backend=${encodeURIComponent(backend.id)}`;
+        });
+      }
     </script>
   </body>
 </html>

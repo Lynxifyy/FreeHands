@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FreeHands</title>
+    <meta name="robots" content="noindex" />
+    <script>
+      // GitHub Pages serves this file for any unknown path. Deep links into the
+      // in-browser Canvas under /app/ must reach the SPA shell, so remember the
+      // path and bounce there; everything else returns to the site root.
+      (function () {
+        var path = window.location.pathname;
+        var marker = path.indexOf("/app/");
+        if (marker === -1 && /\/app$/.test(path)) {
+          window.location.replace(path + "/");
+          return;
+        }
+        if (marker !== -1) {
+          var appBase = path.slice(0, marker + 5);
+          try {
+            sessionStorage.setItem(
+              "freehands-spa-redirect",
+              path + window.location.search + window.location.hash,
+            );
+          } catch (error) {
+            /* storage disabled: fall back to the app root */
+          }
+          window.location.replace(appBase);
+          return;
+        }
+        // Unknown marketing path: return to the site root. Never target the
+        // current path, or a custom-domain 404 would reload itself forever.
+        var siteRoot = "/" + (path.split("/")[1] || "") + "/";
+        window.location.replace(siteRoot === path ? "/" : siteRoot);
+      })();
+    </script>
+  </head>
+  <body>
+    <p>Redirecting…</p>
+  </body>
+</html>

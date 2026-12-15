@@ -23,6 +23,7 @@ import { useSyncAutomationTelemetryConsent } from "#/hooks/use-sync-automation-t
 import { useTelemetryIdentity } from "#/hooks/use-telemetry-identity";
 import { useSyncDocumentLanguage } from "#/hooks/use-sync-document-language";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
+import { ThemeBackdrop } from "#/components/shared/theme-backdrop";
 import { CloudOrganizationBoundary } from "#/components/features/backends/cloud-organization-boundary";
 import { useAppTitle } from "#/hooks/use-app-title";
 import { ReactRouterNavigationProvider } from "./react-router-navigation-provider";
@@ -189,10 +190,11 @@ function MainAppContent() {
           <div
             data-testid="root-layout"
             className={cn(
-              "h-screen lg:min-w-5xl flex flex-col md:flex-row bg-canvas-base overflow-hidden p-0",
+              "relative isolate h-screen lg:min-w-5xl flex flex-col md:flex-row bg-canvas-base overflow-hidden p-0",
               showTitleBarBand && "pt-7",
             )}
           >
+            <ThemeBackdrop />
             <title>{appTitle}</title>
             <TitleBarDragRegion />
             <Sidebar />

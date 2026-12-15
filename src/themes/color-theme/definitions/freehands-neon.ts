@@ -25,4 +25,16 @@ export const freehandsNeon = createDarkTheme({
     statusError: "#FFB4A8",
     danger: "#FF9C93",
   },
+  backdrop: {
+    color: "#04110D",
+    image: [
+      "radial-gradient(1000px 700px at 10% -10%, rgba(52,211,153,0.22), transparent 60%)",
+      "radial-gradient(900px 620px at 96% 0%, rgba(34,211,238,0.16), transparent 58%)",
+      "radial-gradient(760px 560px at 50% 120%, rgba(94,234,212,0.12), transparent 62%)",
+      "linear-gradient(rgba(94,234,212,0.055) 1px, transparent 1px)",
+      "linear-gradient(90deg, rgba(94,234,212,0.055) 1px, transparent 1px)",
+    ].join(", "),
+    size: "auto, auto, auto, 44px 44px, 44px 44px",
+    repeat: "no-repeat, no-repeat, no-repeat, repeat, repeat",
+  },
 });

@@ -4,7 +4,9 @@ import { AgentServerUIRoot } from "#/components/providers/agent-server-ui-root";
 import {
   AVAILABLE_COLOR_THEMES,
   COLOR_THEME_BOOTSTRAP_SCRIPT,
+  COLOR_THEMES,
   DEFAULT_COLOR_THEME,
+  THEME_BACKDROP_CLASS,
   applyColorTheme,
   getColorThemeCss,
   readPersistedColorTheme,
@@ -66,6 +68,21 @@ describe("color themes", () => {
     expect(
       document.getElementById("oh-color-theme-override")?.textContent,
     ).not.toContain("--oh-background: #FFFFFF");
+  });
+
+  it("emits a themed backdrop layer that follows the selected palette", () => {
+    const aurora = getColorThemeCss("freehands-aurora");
+    expect(aurora).toContain(`.${THEME_BACKDROP_CLASS}`);
+    expect(aurora).toContain(COLOR_THEMES["freehands-aurora"].backdrop!.image);
+    expect(aurora).toContain("background-size: cover;");
+
+    const neon = getColorThemeCss("freehands-neon");
+    expect(neon).toContain(
+      "background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;",
+    );
+    expect(neon).not.toContain(
+      COLOR_THEMES["freehands-aurora"].backdrop!.image,
+    );
   });
 
   it("persists selection and notifies only after CSS is applied", () => {

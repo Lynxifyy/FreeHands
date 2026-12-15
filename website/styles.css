@@ -708,6 +708,80 @@ h2 {
   padding: 30px 0;
 }
 
+.cloud-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.cloud-note {
+  margin: 18px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  max-width: 46ch;
+}
+
+.cloud-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 26px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: rgba(10, 15, 28, 0.72);
+  box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.8);
+}
+
+.cloud-form h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.cloud-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.cloud-form .optional {
+  opacity: 0.7;
+}
+
+.cloud-form input,
+.cloud-form select {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.cloud-form input:focus,
+.cloud-form select:focus {
+  outline: none;
+  border-color: rgba(96, 165, 250, 0.65);
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.18);
+}
+
+.cloud-form button {
+  margin-top: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cloud-status {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: var(--cyan);
+}
+
 .footer-inner {
   display: flex;
   flex-wrap: wrap;
@@ -732,7 +806,8 @@ h2 {
 @media (max-width: 980px) {
   .hero-inner,
   .split,
-  .install-inner {
+  .install-inner,
+  .cloud-inner {
     grid-template-columns: 1fr;
   }
 

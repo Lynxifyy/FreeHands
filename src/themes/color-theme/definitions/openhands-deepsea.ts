@@ -61,4 +61,12 @@ export const openhandsDeepsea: ColorThemeDefinition = {
     "--heroui-default-foreground": "216 45.45% 97.84%",
     "--heroui-default": "222.5 17.65% 26.67%",
   },
+  backdrop: {
+    color: "#0B0E14",
+    image: [
+      "radial-gradient(1100px 760px at 10% -12%, rgba(96,165,250,0.30), transparent 62%)",
+      "radial-gradient(920px 660px at 100% 0%, rgba(56,189,248,0.22), transparent 58%)",
+      "radial-gradient(820px 620px at 52% 120%, rgba(129,140,248,0.16), transparent 62%)",
+    ].join(", "),
+  },
 };

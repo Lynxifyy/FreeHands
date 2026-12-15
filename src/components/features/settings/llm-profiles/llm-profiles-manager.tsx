@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Sparkles } from "lucide-react";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { RenameProfileModal } from "./rename-profile-modal";
 import { DeleteProfileModal } from "./delete-profile-modal";
@@ -15,13 +16,22 @@ import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { useProviderConnections } from "#/hooks/query/use-provider-connections";
 import { useActivateLlmProfile } from "#/hooks/mutation/use-activate-llm-profile";
 import { useSaveLlmProfile } from "#/hooks/mutation/use-save-llm-profile";
+import { useApplyOnboardingAgentProfile } from "#/hooks/mutation/use-apply-onboarding-agent-profile";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import {
+  TOKEN_HARBOR_DEFAULT_MODEL,
+  TOKEN_HARBOR_LABEL,
+} from "#/constants/token-harbor";
+import { deepSeekModelLabel } from "#/utils/format-model-name";
+import { deriveProfileNameFromModel } from "#/utils/derive-profile-name";
+import { formControlSettingsFieldClassName } from "#/utils/form-control-classes";
 import {
   displayErrorToast,
   displaySuccessToast,
 } from "#/utils/custom-toast-handlers";
 import { I18nKey } from "#/i18n/declaration";
+import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 
 interface LlmProfilesManagerProps {
   onAddProfile?: () => void;
@@ -37,6 +47,7 @@ export function LlmProfilesManager({
   const isModelUnlisted = useModelCatalogWarning();
   const activateProfile = useActivateLlmProfile();
   const saveProfile = useSaveLlmProfile();
+  const applyAgentProfile = useApplyOnboardingAgentProfile();
   // Cloud members are view-only; only owners/admins (and all local users) may
   // add, edit, rename, duplicate, delete, or activate profiles.
   const canManage = useCanManageOrgProfiles();
@@ -65,9 +76,14 @@ export function LlmProfilesManager({
   const [addModelsConnectionId, setAddModelsConnectionId] = useState<
     string | null
   >(null);
+  const [isStartingFree, setIsStartingFree] = useState(false);
+  const [tokenHarborKey, setTokenHarborKey] = useState("");
 
-  const profiles = data?.profiles ?? [];
+  const profiles = useMemo(() => data?.profiles ?? [], [data?.profiles]);
   const active = data?.active_profile ?? null;
+  const freeModelLabel =
+    deepSeekModelLabel(TOKEN_HARBOR_DEFAULT_MODEL) ??
+    TOKEN_HARBOR_DEFAULT_MODEL;
   const connectionList = useMemo(() => connections ?? [], [connections]);
 
   const connectionNamesById = useMemo(
@@ -90,6 +106,47 @@ export function LlmProfilesManager({
     } catch (error) {
       console.error("Failed to activate profile:", error);
       displayErrorToast(t(I18nKey.ERROR$GENERIC));
+    }
+  };
+
+  const handleStartFree = async () => {
+    const apiKey = tokenHarborKey.trim();
+    if (!apiKey) {
+      displayErrorToast(t(I18nKey.SETTINGS$FREE_QUICK_START_KEY_REQUIRED));
+      return;
+    }
+
+    const name = deriveProfileNameFromModel(TOKEN_HARBOR_DEFAULT_MODEL);
+    setIsStartingFree(true);
+    try {
+      await saveProfile.mutateAsync({
+        name,
+        request: {
+          llm: {
+            model: TOKEN_HARBOR_DEFAULT_MODEL,
+            api_key: apiKey,
+            auth_type: "api_key",
+            provider_connection_id: null,
+          } as SaveProfileRequest["llm"],
+          include_secrets: true,
+        },
+      });
+      await activateProfile.mutateAsync(name);
+      // Conversations launch from the active AGENT profile, so point it at
+      // the profile we just created (same wiring as onboarding).
+      await applyAgentProfile({
+        agent_kind: "openhands",
+        llm_profile_ref: name,
+      });
+      setTokenHarborKey("");
+      displaySuccessToast(t(I18nKey.SETTINGS$PROFILE_ACTIVATED, { name }));
+    } catch (error) {
+      console.error("Failed to connect the Token Harbor model:", error);
+      displayErrorToast(
+        retrieveAxiosErrorMessage(error) || t(I18nKey.ERROR$GENERIC),
+      );
+    } finally {
+      setIsStartingFree(false);
     }
   };
 
@@ -166,6 +223,70 @@ export function LlmProfilesManager({
               ) : null}
             </div>
           </div>
+
+          {canManage && profiles.length === 0 ? (
+            <div
+              data-testid="free-llm-quick-start"
+              className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-start gap-3">
+                <Sparkles
+                  className="mt-0.5 size-5 shrink-0 text-primary"
+                  aria-hidden
+                />
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-contrast">
+                    {t(I18nKey.SETTINGS$FREE_QUICK_START_TITLE)}
+                  </p>
+                  <p className="text-xs leading-5 text-tertiary-light">
+                    {t(I18nKey.SETTINGS$FREE_QUICK_START_DESCRIPTION, {
+                      model: `${TOKEN_HARBOR_LABEL} ${freeModelLabel}`,
+                    })}
+                  </p>
+                  <a
+                    href="https://tokenharbor.ai/dashboard"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    {t(I18nKey.SETTINGS$FREE_QUICK_START_GET_KEY)}
+                  </a>
+                </div>
+              </div>
+              <form
+                className="flex shrink-0 flex-col gap-2 sm:flex-row"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleStartFree();
+                }}
+              >
+                <input
+                  type="password"
+                  autoComplete="off"
+                  required
+                  value={tokenHarborKey}
+                  onChange={(event) => setTokenHarborKey(event.target.value)}
+                  placeholder={t(
+                    I18nKey.SETTINGS$FREE_QUICK_START_KEY_PLACEHOLDER,
+                  )}
+                  aria-label={t(
+                    I18nKey.SETTINGS$FREE_QUICK_START_KEY_PLACEHOLDER,
+                  )}
+                  data-testid="token-harbor-api-key"
+                  className={`${formControlSettingsFieldClassName} w-full sm:w-60`}
+                />
+                <BrandButton
+                  testId="start-free-llm"
+                  type="submit"
+                  variant="primary"
+                  isDisabled={!tokenHarborKey.trim() || isStartingFree}
+                  aria-busy={isStartingFree}
+                >
+                  {t(I18nKey.SETTINGS$FREE_QUICK_START_BUTTON)}
+                </BrandButton>
+              </form>
+            </div>
+          ) : null}
 
           <ProfilesBody
             isLoading={isLoading}

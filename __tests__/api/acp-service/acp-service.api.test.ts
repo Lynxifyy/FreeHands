@@ -250,4 +250,16 @@ describe("AcpService.getOpenCodeReadiness", () => {
       runner: "npx",
     });
   });
+
+  it("treats npm without npx as the npx runner", async () => {
+    executeCommand
+      .mockResolvedValueOnce(bashOutput({ stdout: "npm\n" }))
+      .mockResolvedValueOnce(bashOutput({ stdout: "present\n" }));
+
+    await expect(AcpService.getOpenCodeReadiness()).resolves.toEqual({
+      installed: true,
+      authenticated: "authenticated",
+      runner: "npx",
+    });
+  });
 });

@@ -186,12 +186,31 @@ export OH_BASH_EVENTS_DIR="${OH_BASH_EVENTS_DIR:-${OPENHANDS_DIR}/${CONFIG_BASH_
 # agent-server refuses to return encrypted secrets → conversation creation
 # fails with a 503.  Auto-generate and persist (just like the session API key)
 # so the image never runs with a known default.
+#
+# Fernet (the agent-server's cipher) requires a 32-byte key encoded as
+# url-safe base64 (44 characters). Older images generated a 64-character hex
+# key, which Fernet rejects, so validate and replace those on upgrade.
 SECRET_KEY_FILE="${STATE_DIR}/secret-key.txt"
+is_fernet_key() {
+  case "${#1}" in
+    43 | 44) ;;
+    *) return 1 ;;
+  esac
+  printf '%s' "$1" | grep -Eq '^[A-Za-z0-9_-]{43}=?$'
+}
+if [ -n "${OH_SECRET_KEY:-}" ] && ! is_fernet_key "$OH_SECRET_KEY"; then
+  log "ERROR: OH_SECRET_KEY must be a 32-byte url-safe base64 Fernet key (44 characters). Generate one with: openssl rand -base64 32"
+  exit 1
+fi
 if [ -z "${OH_SECRET_KEY:-}" ]; then
   if [ -f "$SECRET_KEY_FILE" ]; then
     OH_SECRET_KEY="$(cat "$SECRET_KEY_FILE")"
-  else
-    OH_SECRET_KEY="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  fi
+  if ! is_fernet_key "$OH_SECRET_KEY"; then
+    if [ -n "${OH_SECRET_KEY:-}" ]; then
+      log "Persisted OH_SECRET_KEY at $SECRET_KEY_FILE is not a valid Fernet key; regenerating. Secrets encrypted with the old key cannot be decrypted."
+    fi
+    OH_SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
     mkdir -p "$(dirname "$SECRET_KEY_FILE")"
     printf '%s' "$OH_SECRET_KEY" > "$SECRET_KEY_FILE"
     chmod 600 "$SECRET_KEY_FILE"

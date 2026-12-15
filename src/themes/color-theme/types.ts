@@ -13,6 +13,29 @@ export type ColorThemeKey =
 
 export type ColorThemeAppearance = "dark" | "light";
 
+/**
+ * Optional decorative backdrop painted behind the app shell.
+ *
+ * Themes are more than a palette: a soft set of glows or a faint grid gives the
+ * canvas depth without dimming the content. Everything is expressed as CSS so
+ * it can be emitted from the same injected stylesheet as the palette and survive
+ * the pre-hydration bootstrap.
+ */
+export interface ColorThemeBackdrop {
+  /** Layered `background-image` (radial/linear gradients, patterns). */
+  image: string;
+  /** Base color painted under the image. */
+  color?: string;
+  /** CSS `background-size`. Defaults to `cover`. */
+  size?: string;
+  /** CSS `background-position`. Defaults to `center`. */
+  position?: string;
+  /** CSS `background-repeat`. Defaults to `no-repeat`. */
+  repeat?: string;
+  /** Opacity of the whole backdrop layer (0–1). Defaults to 1. */
+  opacity?: number;
+}
+
 export interface ColorThemeDefinition {
   label: string;
   appearance: ColorThemeAppearance;
@@ -29,4 +52,6 @@ export interface ColorThemeDefinition {
   heroui: Record<string, string>;
   /** Overrides for --oh-* semantic tokens such as brand / button colors. */
   tokens?: Partial<Record<AgentServerUICssVariableName, string>>;
+  /** Optional decorative backdrop rendered behind the app shell. */
+  backdrop?: ColorThemeBackdrop;
 }

@@ -24,4 +24,12 @@ export const freehandsAurora = createDarkTheme({
     logo: "#8FA2FF",
     danger: "#FF9C93",
   },
+  backdrop: {
+    color: "#050614",
+    image: [
+      "radial-gradient(1100px 760px at 12% -12%, rgba(124,140,255,0.26), transparent 62%)",
+      "radial-gradient(900px 680px at 98% 4%, rgba(167,139,250,0.20), transparent 58%)",
+      "radial-gradient(820px 620px at 55% 118%, rgba(56,189,248,0.14), transparent 62%)",
+    ].join(", "),
+  },
 });

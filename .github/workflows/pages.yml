@@ -6,6 +6,16 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - "src/**"
+      - "public/**"
+      - "config/**"
+      - "vendor/**"
+      - "scripts/pages-build-app.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - "react-router.config.ts"
+      - "vite.config.ts"
+      - "tailwind.config.js"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -20,7 +30,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy website
+    name: Deploy website + in-browser Canvas
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -29,8 +39,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
       - name: Configure Pages
+        id: pages
         uses: actions/configure-pages@v5
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Build the real Canvas SPA under /<repo>/app/. Cloud mode is the same
+      # frontend the Docker image ships; it connects to whatever agent server
+      # the visitor names, so no backend is baked into the bundle.
+      - name: Build in-browser Canvas
+        run: npm run build:app
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/app/
+          VITE_MOCK_API: "false"
+          FREEHANDS_CLOUD_HOST: ${{ vars.FREEHANDS_CLOUD_HOST || 'https://app.all-hands.dev' }}
+
+      - name: Assemble Pages artifact
+        run: node scripts/pages-build-app.mjs
+        env:
+          FREEHANDS_CLOUD_HOST: ${{ vars.FREEHANDS_CLOUD_HOST || 'https://app.all-hands.dev' }}
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3

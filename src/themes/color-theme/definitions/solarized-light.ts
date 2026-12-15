@@ -136,4 +136,12 @@ export const solarizedLight: ColorThemeDefinition = {
   scale: SOLARIZED_LIGHT_SCALE,
   heroui: SOLARIZED_LIGHT_HEROUI,
   tokens: SOLARIZED_LIGHT_TOKENS,
+  backdrop: {
+    color: "#FDF6E3",
+    image: [
+      "radial-gradient(1000px 700px at 10% -10%, rgba(181,137,0,0.10), transparent 60%)",
+      "radial-gradient(880px 640px at 100% 0%, rgba(38,139,210,0.08), transparent 58%)",
+      "radial-gradient(760px 560px at 50% 120%, rgba(133,153,0,0.06), transparent 62%)",
+    ].join(", "),
+  },
 };

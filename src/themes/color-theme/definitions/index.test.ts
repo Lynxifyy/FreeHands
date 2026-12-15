@@ -36,4 +36,16 @@ describe("color theme registry", () => {
       expect(theme.heroui["--heroui-background-foreground"]).toBeDefined();
     },
   );
+
+  it.each(Object.entries(COLOR_THEMES))(
+    "%s paints a decorative backdrop so no theme is a flat fill",
+    (_key, theme) => {
+      expect(theme.backdrop?.image).toBeTruthy();
+      expect(theme.backdrop?.image).toMatch(/gradient\(/);
+      if (theme.backdrop?.opacity !== undefined) {
+        expect(theme.backdrop.opacity).toBeGreaterThanOrEqual(0);
+        expect(theme.backdrop.opacity).toBeLessThanOrEqual(1);
+      }
+    },
+  );
 });

@@ -7,8 +7,8 @@ import type {
 const SCHEDULED_TASKS_DOCS_URL =
   "https://docs.openhands.dev/openhands/usage/agent-canvas/prebuilt-automations";
 
-/** Canonical Slack invite redirect from openhands.dev. */
-export const OPENHANDS_SLACK_COMMUNITY_URL = "https://openhands.dev/joinslack";
+/** FreeHands repository: releases, roadmap and issue tracker. */
+export const FREEHANDS_GITHUB_URL = "https://github.com/Lynxifyy/FreeHands";
 
 export const SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY =
   "openhands-sidebar-onboarding-checklist-dismissed";
@@ -88,7 +88,7 @@ export function getSidebarOnboardingChecklistHref(
   id: SidebarOnboardingChecklistItemId,
 ): { kind: "internal" | "external"; href: string } {
   if (isExternalSidebarOnboardingChecklistItem(id)) {
-    return { kind: "external", href: OPENHANDS_SLACK_COMMUNITY_URL };
+    return { kind: "external", href: FREEHANDS_GITHUB_URL };
   }
 
   return { kind: "internal", href: SIDEBAR_ONBOARDING_CHECKLIST_ROUTES[id] };
@@ -142,7 +142,7 @@ export const SIDEBAR_ONBOARDING_CHECKLIST_DOCS_URLS: Record<
   "customize-agent":
     "https://docs.openhands.dev/openhands/usage/agent-canvas/customize-and-settings",
   "connect-mcp": "https://docs.openhands.dev/overview/model-context-protocol",
-  "join-slack": "https://docs.openhands.dev/overview/community",
+  "join-slack": "https://github.com/Lynxifyy/FreeHands#readme",
 };
 
 export function isCustomizeChecklistPath(path: string): boolean {

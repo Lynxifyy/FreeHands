@@ -51,3 +51,6 @@ build-fresh/
 
 # Agent working memory (local only)
 .openhands/memory/
+
+# GitHub Pages artifact assembled by `scripts/pages-build-app.mjs` at deploy time
+website/app/

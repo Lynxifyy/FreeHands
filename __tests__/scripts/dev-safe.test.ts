@@ -32,6 +32,10 @@ import {
   findFreePort,
   findFreePorts,
   getOrCreatePersistedSessionApiKey,
+  deriveFernetKey,
+  generateFernetKey,
+  isValidFernetKey,
+  getOrCreatePersistedFernetKey,
   resetPersistedSessionApiKeyCache,
 } from "../../scripts/dev-safe.mjs";
 import {
@@ -965,6 +969,73 @@ describe("getOrCreatePersistedSessionApiKey", () => {
     const key = getOrCreatePersistedSessionApiKey(filePath);
     expect(key).toMatch(/^[a-f0-9]{64}$/);
     expect(readFileSync(filePath, "utf8").trim()).toBe(key);
+  });
+});
+
+describe("Fernet secret keys", () => {
+  let dir: string | null = null;
+
+  afterEach(() => {
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true });
+      dir = null;
+    }
+    resetPersistedSessionApiKeyCache();
+  });
+
+  function tempPath(): string {
+    dir = mkdtempSync(path.join(tmpdir(), "secret-key-"));
+    return path.join(dir, "nested", "secret-key.txt");
+  }
+
+  it("generates a 32-byte url-safe base64 key", () => {
+    const key = generateFernetKey();
+
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}=$/);
+    expect(Buffer.from(key, "base64url")).toHaveLength(32);
+    expect(isValidFernetKey(key)).toBe(true);
+  });
+
+  it("rejects the 64-character hex key older builds persisted", () => {
+    expect(isValidFernetKey("a".repeat(64))).toBe(false);
+  });
+
+  it("derives a stable, valid key from a legacy secret", () => {
+    const legacy = "a".repeat(64);
+
+    const first = deriveFernetKey(legacy);
+
+    expect(isValidFernetKey(first)).toBe(true);
+    expect(deriveFernetKey(legacy)).toBe(first);
+    expect(deriveFernetKey("b".repeat(64))).not.toBe(first);
+  });
+
+  it("creates the file with a valid Fernet key on first call", () => {
+    const filePath = tempPath();
+    const key = getOrCreatePersistedFernetKey(filePath);
+
+    expect(isValidFernetKey(key)).toBe(true);
+    expect(readFileSync(filePath, "utf8").trim()).toBe(key);
+  });
+
+  it("replaces an invalid persisted hex key", () => {
+    const filePath = tempPath();
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileSync(filePath, `${"b".repeat(64)}\n`);
+
+    const key = getOrCreatePersistedFernetKey(filePath);
+
+    expect(isValidFernetKey(key)).toBe(true);
+    expect(readFileSync(filePath, "utf8").trim()).toBe(key);
+  });
+
+  it("keeps a valid persisted key", () => {
+    const filePath = tempPath();
+    const first = getOrCreatePersistedFernetKey(filePath);
+
+    resetPersistedSessionApiKeyCache();
+
+    expect(getOrCreatePersistedFernetKey(filePath)).toBe(first);
   });
 });
 

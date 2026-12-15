@@ -1,5 +1,22 @@
 // Shared neutral palette used by the OpenHands-Neutral and -Neo themes.
 
+import type { ColorThemeBackdrop } from "../types";
+
+/**
+ * Quiet slate glows for the neutral palettes, so even the default theme has
+ * depth instead of a flat fill. Kept low-saturation and edge-weighted: the
+ * neutral themes are the "just let me work" choice and must not tint code or
+ * text.
+ */
+export const NEUTRAL_BACKDROP: ColorThemeBackdrop = {
+  color: "#0B0E14",
+  image: [
+    "radial-gradient(1100px 760px at 10% -12%, rgba(96,165,250,0.28), transparent 62%)",
+    "radial-gradient(900px 640px at 100% 0%, rgba(56,189,248,0.20), transparent 58%)",
+    "radial-gradient(820px 620px at 52% 120%, rgba(129,140,248,0.16), transparent 62%)",
+  ].join(", "),
+};
+
 // HSL channel strings for the neutral grey palette (H=0, S=0%, L=hex/255*100)
 // prettier-ignore
 const NEUTRAL_HSL = {

@@ -12,6 +12,11 @@ export interface AgentServerFormDefaults {
 // server (`scripts/static-server.mjs`) and its tests reference the literal
 // string directly, not this constant.
 const LOCK_TO_CLOUD_WINDOW_KEY = "__AGENT_CANVAS_LOCK_TO_CLOUD__";
+// Injected by `scripts/pages-build-app.mjs` for the GitHub Pages bundle. Its
+// presence means this page is static hosting, not an agent-server proxy, so
+// same-origin is never a backend.
+const STATIC_BUNDLE_WINDOW_KEY = "__FREEHANDS_CLOUD_HOST__";
+const STATIC_BUNDLE_DEFAULT_AGENT_SERVER = "http://localhost:8000";
 const LEGACY_CLOUD_DOMAIN = "all-hands.dev";
 const CURRENT_CLOUD_DOMAIN = "openhands.dev";
 const LEGACY_PRODUCTION_APP_HOST = `app.${LEGACY_CLOUD_DOMAIN}`;
@@ -178,12 +183,23 @@ export function getLockedCloudAuthMode(): LockedCloudAuthMode {
   return getCookieAuthCloudHost() ? "cookie" : "api-key";
 }
 
+function isStaticBundle(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    typeof (window as unknown as Record<string, unknown>)[
+      STATIC_BUNDLE_WINDOW_KEY
+    ] === "string"
+  );
+}
+
 export function getAgentServerBaseUrl(): string | null {
   const configuredUrl = getConfiguredBaseUrl();
   if (configuredUrl) return configuredUrl;
 
   if (typeof window !== "undefined") {
-    return window.location.origin;
+    return isStaticBundle()
+      ? STATIC_BUNDLE_DEFAULT_AGENT_SERVER
+      : window.location.origin;
   }
 
   return null;

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -76,6 +76,42 @@ const FRONTEND_REQUIRED_BINS = ["cross-env", "react-router"];
  */
 export function generateRandomApiKey() {
   return randomBytes(32).toString("hex");
+}
+
+/**
+ * Generate a Fernet-compatible secret key: 32 random bytes encoded as
+ * url-safe base64 with padding (44 characters). The agent server encrypts
+ * saved settings/secrets with Fernet, which rejects the 64-character hex key
+ * `generateRandomApiKey` returns, so the two must not be interchangeable.
+ */
+export function generateFernetKey() {
+  const encoded = randomBytes(32).toString("base64url");
+  return `${encoded}${"=".repeat((4 - (encoded.length % 4)) % 4)}`;
+}
+
+/**
+ * Turn an arbitrary secret (for example a 64-character hex key written by an
+ * older build) into a stable Fernet key. Hashing keeps the derived key the
+ * same across restarts, so existing secrets stay decryptable instead of being
+ * lost to a fresh random key on every launch.
+ */
+export function deriveFernetKey(secret) {
+  const digest = createHash("sha256")
+    .update(String(secret))
+    .digest("base64url");
+  return `${digest}=`;
+}
+
+/** Whether `key` is a 32-byte url-safe base64 Fernet key. */
+export function isValidFernetKey(key) {
+  if (typeof key !== "string") return false;
+  const trimmed = key.trim();
+  if (!/^[A-Za-z0-9_-]{43}=?$/.test(trimmed)) return false;
+  try {
+    return Buffer.from(trimmed, "base64url").length === 32;
+  } catch {
+    return false;
+  }
 }
 
 // Where the auto-generated API key is persisted so it stays stable across
@@ -178,6 +214,55 @@ export function getOrCreatePersistedApiKey(filePath, label = "API") {
   } catch (error) {
     console.warn(
       `Could not persist ${label} API key to ${filePath}: ${error.message}. Falling back to in-memory key (will not survive restarts).`,
+    );
+  }
+  persistedApiKeyCache.set(filePath, newKey);
+  return newKey;
+}
+
+/**
+ * Load the persisted Fernet secret key, generating + persisting one if the
+ * file is missing or holds a key the agent server cannot use (older builds
+ * wrote 64-character hex keys, which Fernet rejects).
+ *
+ * Best-effort: if the file can't be written, fall back to an in-memory key.
+ *
+ * @param {string} filePath - Where to read/write the key.
+ * @returns {string} A 44-character url-safe base64 Fernet key.
+ */
+export function getOrCreatePersistedFernetKey(
+  filePath = DEFAULT_SECRET_KEY_PATH,
+) {
+  const cached = persistedApiKeyCache.get(filePath);
+  if (cached) return cached;
+
+  try {
+    const existing = readFileSync(filePath, "utf8").trim();
+    if (isValidFernetKey(existing)) {
+      persistedApiKeyCache.set(filePath, existing);
+      return existing;
+    }
+    if (existing) {
+      console.warn(
+        `Persisted secret key at ${filePath} is not a valid Fernet key; regenerating. ` +
+          "Secrets encrypted with the old key cannot be decrypted.",
+      );
+    }
+  } catch (error) {
+    if (!isEnoentError(error)) {
+      console.warn(
+        `Could not read persisted secret key from ${filePath}: ${error.message}. Regenerating.`,
+      );
+    }
+  }
+
+  const newKey = generateFernetKey();
+  try {
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileSync(filePath, `${newKey}\n`, { mode: 0o600 });
+  } catch (error) {
+    console.warn(
+      `Could not persist secret key to ${filePath}: ${error.message}. Falling back to in-memory key (will not survive restarts).`,
     );
   }
   persistedApiKeyCache.set(filePath, newKey);
@@ -704,8 +789,12 @@ function buildConfigFromPorts(ports, cwd, env) {
   // and Docker mode share the same encryption key when they mount the same
   // ~/.openhands directory (docker/entrypoint.sh reads/writes the same file).
   const secretKeyPath = env.OH_SECRET_KEY_PATH || DEFAULT_SECRET_KEY_PATH;
-  const secretKey =
-    env.OH_SECRET_KEY || getOrCreatePersistedApiKey(secretKeyPath, "secret");
+  const envSecretKey = env.OH_SECRET_KEY?.trim();
+  const secretKey = envSecretKey
+    ? isValidFernetKey(envSecretKey)
+      ? envSecretKey
+      : deriveFernetKey(envSecretKey)
+    : getOrCreatePersistedFernetKey(secretKeyPath);
   // Use the user-provided LOCAL_BACKEND_API_KEY or fall back to a key
   // persisted to ~/.openhands/agent-canvas/api-key.txt. Persisting on disk
   // keeps the agent-server, the Vite-baked VITE_SESSION_API_KEY, and any

@@ -1,4 +1,4 @@
-import type { ColorThemeDefinition } from "../types";
+import type { ColorThemeBackdrop, ColorThemeDefinition } from "../types";
 
 /**
  * Shared palette keys every theme must define. Kept in one place so a new
@@ -43,6 +43,8 @@ interface BuildThemeOptions {
   label: string;
   scale: ThemeScale;
   brand: ThemeBrand;
+  /** Optional decorative backdrop behind the app shell. */
+  backdrop?: ColorThemeBackdrop;
 }
 
 /** Convert `#rrggbb` to HeroUI's space-separated HSL channels. */
@@ -214,6 +216,7 @@ export function createDarkTheme({
   label,
   scale,
   brand,
+  backdrop,
 }: BuildThemeOptions): ColorThemeDefinition {
   const hsl = (key: keyof ThemeScale) => hexToHslChannels(scale[key]);
 
@@ -223,6 +226,7 @@ export function createDarkTheme({
     scale,
     tokens: brandTokens(brand),
     heroui: herouiFromScale(hsl),
+    ...(backdrop ? { backdrop } : {}),
   };
 }
 
@@ -231,6 +235,7 @@ export function createLightTheme({
   label,
   scale,
   brand,
+  backdrop,
 }: BuildThemeOptions): ColorThemeDefinition {
   const hsl = (key: keyof ThemeScale) => hexToHslChannels(scale[key]);
 
@@ -240,5 +245,6 @@ export function createLightTheme({
     scale,
     tokens: lightSemanticTokens(scale, brand),
     heroui: herouiFromScale(hsl),
+    ...(backdrop ? { backdrop } : {}),
   };
 }

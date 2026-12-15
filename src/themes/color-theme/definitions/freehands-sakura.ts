@@ -25,4 +25,12 @@ export const freehandsSakura = createDarkTheme({
     statusError: "#FFB3B8",
     danger: "#FF9CAB",
   },
+  backdrop: {
+    color: "#15090D",
+    image: [
+      "radial-gradient(1000px 700px at 10% -10%, rgba(244,114,182,0.24), transparent 62%)",
+      "radial-gradient(880px 640px at 98% 2%, rgba(251,113,133,0.18), transparent 58%)",
+      "radial-gradient(780px 600px at 50% 118%, rgba(249,168,212,0.13), transparent 62%)",
+    ].join(", "),
+  },
 });

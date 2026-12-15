@@ -9,6 +9,7 @@
  */
 export {
   type ColorThemeAppearance,
+  type ColorThemeBackdrop,
   type ColorThemeDefinition,
   type ColorThemeKey,
 } from "./color-theme/types";
@@ -28,4 +29,5 @@ export {
   readPersistedColorTheme,
   setColorTheme,
   subscribeColorTheme,
+  THEME_BACKDROP_CLASS,
 } from "./color-theme/runtime";

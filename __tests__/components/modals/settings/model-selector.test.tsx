@@ -87,6 +87,18 @@ describe("ModelSelector", () => {
     expect(screen.getByText("VertexAI")).toBeInTheDocument();
   });
 
+  it("keeps a saved model visible when the catalog omits it", async () => {
+    renderWithQuery(
+      <ModelSelector currentModel="tokenharbor/deepseek-v4.1-flash:free" />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("LLM Model")).toHaveValue(
+        "deepseek-v4.1-flash:free",
+      );
+    });
+  });
+
   it("should disable the model selector if the provider is not selected", async () => {
     const user = userEvent.setup();
     renderWithQuery(<ModelSelector />);
