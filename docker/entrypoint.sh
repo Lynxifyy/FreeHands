@@ -206,7 +206,7 @@ if [ -z "${OH_SECRET_KEY:-}" ]; then
   if [ -f "$SECRET_KEY_FILE" ]; then
     OH_SECRET_KEY="$(cat "$SECRET_KEY_FILE")"
   fi
-  if ! is_fernet_key "$OH_SECRET_KEY"; then
+  if ! is_fernet_key "${OH_SECRET_KEY:-}"; then
     if [ -n "${OH_SECRET_KEY:-}" ]; then
       log "Persisted OH_SECRET_KEY at $SECRET_KEY_FILE is not a valid Fernet key; regenerating. Secrets encrypted with the old key cannot be decrypted."
     fi
