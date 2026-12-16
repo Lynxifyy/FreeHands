@@ -40,7 +40,9 @@ jobs:
     needs: prepare-test-matrix
     name: test-and-build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    # Windows needs the headroom: lint, the full vitest run, typecheck and
+    # both builds take it past 25 minutes, which cancelled the job mid-build.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare-test-matrix.outputs.matrix) }}
