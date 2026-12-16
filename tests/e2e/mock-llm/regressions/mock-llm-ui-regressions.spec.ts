@@ -757,6 +757,15 @@ test.describe("UI regressions", () => {
   // @spec WN-001 — Home warning icon follows the embedding host warning role
   test("home warning icon follows the host warning color", async ({ page }) => {
     await routeSessionApiKey(page);
+    // The banner is the unconfigured state, and earlier specs leave an LLM
+    // profile or an ACP agent active, which hides it. Pin the state this test
+    // is about instead of depending on run order.
+    await page.route(/\/api\/profiles(\?.*)?$/, (route) =>
+      route.fulfill({ json: { profiles: [], active_profile: null } }),
+    );
+    await page.route(/\/api\/agent-profiles(\?.*)?$/, (route) =>
+      route.fulfill({ json: { profiles: [], active_agent_profile_id: null } }),
+    );
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(
       page.getByTestId("home-llm-not-configured-banner"),
@@ -802,9 +811,11 @@ test.describe("UI regressions", () => {
     await routeSessionApiKey(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const toggle = page.getByTestId("home-launcher-mode-toggle");
-    const selected = toggle.getByRole("radio", { checked: true });
-    const unselected = toggle.getByRole("radio", { checked: false });
-    await expect(selected).toBeVisible();
+    // The toggle offers three modes, so name the two this test contrasts
+    // instead of matching "the unchecked radio".
+    const selected = page.getByTestId("home-launcher-mode-code");
+    const unselected = page.getByTestId("home-launcher-mode-complex");
+    await expect(selected).toHaveAttribute("aria-checked", "true");
     await toggle.evaluate((element) => {
       const scope = element.closest("[data-agent-server-ui]");
       if (!scope) throw new Error("Agent Server UI theme scope not found");

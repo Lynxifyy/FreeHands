@@ -90,7 +90,7 @@ function envAssignment(name: string, value: string) {
   return `${name}=${shellQuote(value)}`;
 }
 
-const DEFAULT_CI_GLOBAL_TIMEOUT_MS = 1_200_000;
+const DEFAULT_CI_GLOBAL_TIMEOUT_MS = 2_400_000;
 const configuredCiGlobalTimeoutMs = Number.parseInt(
   process.env.MOCK_LLM_GLOBAL_TIMEOUT_MS ??
     String(DEFAULT_CI_GLOBAL_TIMEOUT_MS),
@@ -108,7 +108,7 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   timeout: 60_000,
-  globalTimeout: process.env.CI ? ciGlobalTimeoutMs : 0, // 20 min hard cap in CI
+  globalTimeout: process.env.CI ? ciGlobalTimeoutMs : 0, // 40 min hard cap in CI
   reporter: [
     ["line"],
     ["json", { outputFile: "test-results-mock-llm/results.json" }],

@@ -815,9 +815,21 @@ test.describe("cross-connect: sidebar links pin their backend", () => {
 
     const href = await card.getAttribute("href");
 
-    const newTabPromise = context.waitForEvent("page");
-    await card.click({ modifiers: ["ControlOrMeta"] });
-    const newTab = await newTabPromise;
+    // A re-render can swallow the click, and an unbounded page wait then
+    // burns the whole test budget, so bound each attempt and retry once.
+    const pagesBefore = new Set(context.pages());
+    let newTab: Page | null = null;
+    for (let attempt = 0; attempt < 2 && !newTab; attempt += 1) {
+      newTab =
+        context.pages().find((open) => !pagesBefore.has(open)) ?? null;
+      if (newTab) break;
+      const opened = context
+        .waitForEvent("page", { timeout: 20_000 })
+        .catch(() => null);
+      await card.click({ modifiers: ["ControlOrMeta"] });
+      newTab = await opened;
+    }
+    if (!newTab) throw new Error("cmd-click did not open a new tab");
 
     // ── 7. The new tab must resolve the conversation on backend A ─────
     // A freshly opened tab starts at about:blank, so wait for the real

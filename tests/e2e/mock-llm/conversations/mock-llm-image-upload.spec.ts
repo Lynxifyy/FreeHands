@@ -90,20 +90,21 @@ test.describe("mock-LLM image upload", () => {
     //    "understand" the image — we just want a reply that proves the LLM was
     //    called and the conversation completed successfully.
     //
-    //    ⚠️  Padding note (mirrors the automation test's pattern):
-    //    Public skills are bundled from @openhands/extensions at build time.
-    //    The agent-server may make one internal LLM call for skill-analysis
-    //    before the agent loop starts, consuming one trajectory slot.
-    //    Turn 0 is a throwaway empty response that absorbs this internal call.
-    //    Turn 1 is the agent's actual reply (IMAGE_REPLY_TOKEN).
-    //    Turn 2 is a safety buffer in case a follow-up internal call is made.
+    //    Every turn carries the same text reply rather than padding one empty
+    //    turn: the agent-server makes an internal skill-analysis call only when
+    //    the bundled skills are analysed (it is skipped once the cache is
+    //    warm), so a fixed padding offset either swallows the reply or hands
+    //    the agent an empty message, which ends the turn with "Your last
+    //    response did not include a function call or a message." A text reply
+    //    on every turn leaves the token in whichever turn the agent reaches,
+    //    and the text reply is what 6c reads back as an agent MessageEvent.
 
     await resetMockLLM(request); // clears request history too
-    await registerTrajectory(request, TRAJECTORY_NAME, [
-      { text: "" }, // 0: padding — absorbs any internal skill-activation call
-      { text: IMAGE_REPLY_TOKEN }, // 1: agent's actual reply
-      { text: "" }, // 2: safety buffer for any follow-up internal call
-    ]);
+    await registerTrajectory(
+      request,
+      TRAJECTORY_NAME,
+      Array.from({ length: 4 }, () => ({ text: IMAGE_REPLY_TOKEN })),
+    );
     await activateTrajectory(request, TRAJECTORY_NAME);
 
     // ── 3. Navigate to the home page ──

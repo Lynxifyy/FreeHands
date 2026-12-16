@@ -82,6 +82,8 @@ test.describe("files tab, conversation overview git, and browser tab", () => {
   });
 
   test.afterAll(async ({ request }) => {
+    // Cleanup must not fail an otherwise green file when the stack is slow.
+    test.setTimeout(180_000);
     for (const id of Array.from(conversationIds)) {
       try {
         await deleteConversation(request, id);
