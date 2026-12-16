@@ -555,6 +555,12 @@ export default defineConfig(({ command, mode }) => {
       // production behavior.
       testTimeout: 30000,
       hookTimeout: 30000,
+      // Windows CI runners are memory-tight: one fork per vCPU exhausts RAM
+      // near the end of the run and the pool kills a worker with 0xC0000409
+      // even though every test passed. Two forks keep peak memory in budget.
+      ...(process.env.CI && process.platform === "win32"
+        ? { maxWorkers: 2, minWorkers: 2 }
+        : {}),
       server: {
         deps: {
           inline: ["@openhands/typescript-client"],
