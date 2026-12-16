@@ -242,8 +242,9 @@ describe("buildStartConversationRequest", () => {
       expect(skill).toHaveProperty("content");
       // source must be an absolute path to the skill's SKILL.md so the
       // Python agent-server can resolve bundled resources (scripts/, references/).
+      // Windows yields a drive-rooted path ("D:/…"), so accept either root.
       const source = skill.source as string;
-      expect(source).toMatch(/^\//);
+      expect(source).toMatch(/^([A-Za-z]:)?\//);
       expect(source).toMatch(
         new RegExp(`/${skill.name as string}/SKILL\\.md$`),
       );
