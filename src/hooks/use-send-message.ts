@@ -33,20 +33,25 @@ export function useSendMessage() {
           };
         };
 
-        if (action === "message" && args?.content) {
+        const text = args?.content ?? "";
+        const hasImages = (args?.image_urls?.length ?? 0) > 0;
+
+        // Images alone are a complete message; guarding on text only would
+        // silently drop an attachment-only send.
+        if (action === "message" && (text.length > 0 || hasImages)) {
           // Build agent-server message content array
           const content: Array<MessageContent> = [
             {
               type: "text",
-              text: args.content,
+              text,
             },
           ];
 
           // Add images if present - using SDK's ImageContent format
-          if (args.image_urls && args.image_urls.length > 0) {
+          if (hasImages) {
             content.push({
               type: "image",
-              image_urls: args.image_urls,
+              image_urls: args?.image_urls ?? [],
             });
           }
 

@@ -8,6 +8,10 @@ import {
 
 /**
  * Hook for handling chat input events
+ *
+ * `hasAttachments` reports whether the composer holds images or files. Those
+ * are sendable on their own, so Enter must submit them even though the text
+ * content is empty.
  */
 export const useChatInputEvents = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
@@ -16,6 +20,7 @@ export const useChatInputEvents = (
   checkIsContentEmpty: () => boolean,
   onFocus?: () => void,
   onBlur?: () => void,
+  hasAttachments = false,
 ) => {
   // Handle input events
   const handleInput = useCallback(() => {
@@ -74,9 +79,13 @@ export const useChatInputEvents = (
       }
 
       if (checkIsContentEmpty()) {
-        e.preventDefault();
-        increaseHeightForEmptyContent();
-        return;
+        // Attachments alone are a valid message; only an empty composer
+        // swallows Enter.
+        if (!hasAttachments) {
+          e.preventDefault();
+          increaseHeightForEmptyContent();
+          return;
+        }
       }
 
       // Submit on Enter for everything except phones/tablets (where Enter
@@ -88,7 +97,7 @@ export const useChatInputEvents = (
         handleSubmit();
       }
     },
-    [checkIsContentEmpty, increaseHeightForEmptyContent],
+    [checkIsContentEmpty, increaseHeightForEmptyContent, hasAttachments],
   );
 
   // Handle blur events to ensure placeholder shows when empty

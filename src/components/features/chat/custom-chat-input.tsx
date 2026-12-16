@@ -143,6 +143,7 @@ export function CustomChatInput({
       checkIsContentEmpty,
       onFocus,
       onBlur,
+      images.length > 0 || files.length > 0,
     );
 
   const {
