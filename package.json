@@ -1,7 +1,7 @@
 {
   "name": "@openhands/agent-canvas",
   "version": "1.35.2",
-  "description": "Agent Canvas UI for OpenHands - run AI coding agents with a visual interface",
+  "description": "FreeHands - the self-hosted control center for your coding agent",
   "license": "MIT",
   "private": false,
   "type": "module",

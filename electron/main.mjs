@@ -50,7 +50,7 @@ import {
   session,
   shell,
 } from "electron";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -98,6 +98,32 @@ const appIconPath = join(
 if (process.platform === "win32") {
   app.setAppUserModelId("dev.openhands.agent-canvas");
 }
+
+// ── Rename migration ──────────────────────────────────────────────────────────
+// The desktop build shipped as "OpenHands Agent Canvas" before the app became
+// FreeHands. Electron derives `app.getPath("userData")` from productName, so
+// the rename would orphan the previous install's state (window bounds, backend
+// settings, secrets). Adopt the old directory on first launch under the new
+// name. Keys stored through safeStorage are keyed by the app name in the macOS
+// Keychain, so a macOS user may have to re-enter them once.
+const LEGACY_PRODUCT_NAME = "OpenHands Agent Canvas";
+
+function adoptLegacyUserData() {
+  if (!app.isPackaged) return;
+  const currentDir = app.getPath("userData");
+  const legacyDir = join(app.getPath("appData"), LEGACY_PRODUCT_NAME);
+  if (currentDir === legacyDir || existsSync(currentDir)) return;
+  if (!existsSync(legacyDir)) return;
+  try {
+    renameSync(legacyDir, currentDir);
+  } catch (error) {
+    console.warn(
+      `[desktop] could not adopt legacy user data at ${legacyDir}: ${error.message}`,
+    );
+  }
+}
+
+adoptLegacyUserData();
 
 // ── Bundled uv ────────────────────────────────────────────────────────────────
 
@@ -725,7 +751,7 @@ async function startStack() {
   //   onServiceLog: stream uvx/agent-server output to the loading window so
   //     the user sees progress instead of an indefinite spinner.
   const result = await main({
-    bannerTitle: "OpenHands Agent Canvas",
+    bannerTitle: "FreeHands",
     staticMode: true,
     staticDir: buildDir,
     mode: "agent-canvas",
@@ -813,7 +839,7 @@ app.whenReady().then(async () => {
     dialog.showErrorBox(
       "Missing prerequisite: uv",
       app.isPackaged
-        ? "The bundled uv binary could not be found. Please reinstall OpenHands Agent Canvas."
+        ? "The bundled uv binary could not be found. Please reinstall FreeHands."
         : "uv (uvx) is not installed.\n\nInstall it from https://docs.astral.sh/uv/ then restart.",
     );
     app.quit();
@@ -860,7 +886,7 @@ app.whenReady().then(async () => {
       ? `\n\nRecent service errors:\n${recentServiceErrors.join("\n")}`
       : "";
     dialog.showErrorBox(
-      "OpenHands Agent Canvas failed to start",
+      "FreeHands failed to start",
       summary + errorTail,
     );
     app.quit();
