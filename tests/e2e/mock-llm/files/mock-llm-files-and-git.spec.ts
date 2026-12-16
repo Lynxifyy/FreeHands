@@ -206,13 +206,15 @@ test.describe("files tab, conversation overview git, and browser tab", () => {
 
     const workspaceName = WORKSPACE_PATH.replace(/\/+$/, "").split("/").pop()!;
 
-    // Composer no longer hosts the git rail; identity lives in overview.
-    await test.step("composer has no git control rail", async () => {
+    // The composer hosts the git control rail (quick Pull/Push/PR actions) and
+    // the overview panel shows the same identity; assert the rail is rendered
+    // once so a duplicate bar cannot creep back in.
+    await test.step("composer hosts a single git control rail", async () => {
       await expect(
-        page.getByTestId("interactive-chat-box").getByRole("button", {
-          name: /^(Pull|Push|Create PR|Connect Repo)$/i,
-        }),
-      ).toHaveCount(0);
+        page
+          .getByTestId("interactive-chat-box")
+          .getByTestId("chat-git-control-bar"),
+      ).toHaveCount(1);
     });
 
     await test.step("open conversation overview", async () => {

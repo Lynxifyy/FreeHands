@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "vitest";
@@ -460,7 +460,9 @@ test("build inputs cover every file the frontend imports from outside src", () =
         for (const [, spec] of source.matchAll(
           /from\s+["'](\.{1,2}\/[^"']+)["']/g,
         )) {
-          const target = relative(repo, resolve(dirname(path), spec));
+          const target = relative(repo, resolve(dirname(path), spec))
+            .split(sep)
+            .join("/");
           if (!covered(target)) missing.add(target);
         }
       }
@@ -954,7 +956,10 @@ test("the tmux directory of a run comes from its whole path", () => {
     tmuxPathFor("/tmp/openhands-verify/qb-run-a1"),
   );
   assert.equal(tmuxPathFor("/tmp/x/run-1"), tmuxPathFor("/tmp/x/run-1"));
-  assert.match(tmuxPathFor("/tmp/x/run-1"), /^\/tmp\/ohv-tmux-[0-9a-f]{10}$/);
+  assert.match(
+    tmuxPathFor("/tmp/x/run-1").replaceAll("\\", "/"),
+    /^\/tmp\/ohv-tmux-[0-9a-f]{10}$/,
+  );
 });
 
 test("help names every fixture kind and the new map verbs", () => {

@@ -41,6 +41,32 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
   // already reported so consumers only see one onError per failure.
   const erroredRef = React.useRef<WeakSet<WebSocket>>(new WeakSet());
 
+  // The session key often resolves a tick after the socket opens (the
+  // conversation detail arrives after the route does). The server accepts the
+  // handshake before authenticating, so an open-but-unauthenticated socket
+  // silently drops every frame the client sends. Authenticate an already-open
+  // socket as soon as the key appears; re-sending is harmless because the
+  // server ignores auth control frames once authenticated.
+  const authenticatedRef = React.useRef<{
+    socket: WebSocket;
+    key: string;
+  } | null>(null);
+  const authenticate = React.useCallback(
+    (ws: WebSocket, key?: string | null) => {
+      if (!key) return;
+      const current = authenticatedRef.current;
+      if (current?.socket === ws && current.key === key) return;
+      authenticatedRef.current = { socket: ws, key };
+      sendWebSocketAuth(ws, key);
+    },
+    [],
+  );
+  React.useEffect(() => {
+    const ws = wsRef.current;
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    authenticate(ws, options?.sessionApiKey);
+  }, [options?.sessionApiKey, isConnected, authenticate]);
+
   // Store options in a ref to avoid reconnecting when callbacks change
   const optionsRef = React.useRef(options);
   React.useEffect(() => {
@@ -78,7 +104,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
 
     ws.onopen = (event) => {
       cancelHandshakeWatchdog();
-      sendWebSocketAuth(ws, optionsRef.current?.sessionApiKey);
+      authenticate(ws, optionsRef.current?.sessionApiKey);
       setIsConnected(true);
       setError(null); // Clear any previous errors
       setIsReconnecting(false);
@@ -168,7 +194,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       setIsConnected(false);
       optionsRef.current?.onError?.(event);
     };
-  }, [url]);
+  }, [url, authenticate]);
 
   React.useEffect(() => {
     // Reset shouldReconnect flag and attempt count when creating a new connection

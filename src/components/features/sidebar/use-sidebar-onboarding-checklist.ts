@@ -18,7 +18,8 @@ import {
 import { isConfigureLlmChecklistItemComplete } from "./sidebar-onboarding-checklist-llm-complete";
 import {
   readSidebarOnboardingChecklistCustomizeExplored,
-  readSidebarOnboardingChecklistMinimized,
+  readSidebarOnboardingChecklistMinimizedPreference,
+  prefersMinimizedSidebarChecklist,
   readSidebarOnboardingChecklistSlackJoined,
   subscribeSidebarOnboardingChecklistDismissed,
   getSidebarOnboardingChecklistDismissedSnapshot,
@@ -47,7 +48,9 @@ export function useSidebarOnboardingChecklist() {
     () => false,
   );
   const [isMinimized, setIsMinimized] = useState(
-    readSidebarOnboardingChecklistMinimized,
+    () =>
+      readSidebarOnboardingChecklistMinimizedPreference() ??
+      prefersMinimizedSidebarChecklist(),
   );
   const [hasExploredCustomize, setHasExploredCustomize] = useState(
     readSidebarOnboardingChecklistCustomizeExplored,

@@ -1,4 +1,14 @@
 import { expect, type Page } from "@playwright/test";
+import {
+  TOKEN_HARBOR_DEFAULT_MODEL,
+  TOKEN_HARBOR_PROVIDER,
+} from "#/constants/token-harbor";
+import { extractModelAndProvider } from "#/utils/extract-model-and-provider";
+
+/** The model id the onboarding step shows for the shipped default (no provider prefix). */
+export const TOKEN_HARBOR_MODEL_NAME = extractModelAndProvider(
+  TOKEN_HARBOR_DEFAULT_MODEL,
+).model;
 
 export const ONBOARDING_BACKEND_STEP = 0;
 export const ONBOARDING_AGENT_STEP = 1;
@@ -22,6 +32,7 @@ export async function routeOnboardingLlmCatalog(page: Page) {
           anthropic: ["claude-opus-4-8"],
           openai: ["gpt-5.5", "gpt-6-astra"],
           openhands: ["claude-opus-4-5-20251101", "kimi-k3", "glm-5.2"],
+          [TOKEN_HARBOR_PROVIDER]: [TOKEN_HARBOR_MODEL_NAME],
         },
       }),
     });
@@ -39,6 +50,7 @@ export async function routeOnboardingLlmCatalog(page: Page) {
           "openai/gpt-5.6-sol",
           "openai/gpt-6-astra",
           "openhands/glm-5.2",
+          TOKEN_HARBOR_DEFAULT_MODEL,
         ],
       }),
     });
@@ -49,7 +61,7 @@ export async function routeOnboardingLlmCatalog(page: Page) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        providers: ["anthropic", "openai", "openhands"],
+        providers: ["anthropic", "openai", "openhands", TOKEN_HARBOR_PROVIDER],
       }),
     });
   });

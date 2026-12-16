@@ -162,11 +162,14 @@ export function SidebarOnboardingChecklist({
       data-testid="sidebar-onboarding-checklist"
       data-minimized={isMinimized ? "true" : "false"}
       className={cn(
-        "group w-full shrink-0 overflow-hidden rounded-xl border border-border",
+        "group flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border",
+        // Bound the card so expanding it on a short viewport cannot starve the
+        // conversation list; the item list scrolls inside instead.
+        "max-h-72",
         "bg-surface-raised shadow-sm",
       )}
     >
-      <div className={cn("px-1", isMinimized ? "py-1" : "pt-2 pb-1")}>
+      <div className={cn("shrink-0 px-1", isMinimized ? "py-1" : "pt-2 pb-1")}>
         <div
           className={cn(
             "relative flex w-full items-center gap-0.5 rounded-md px-1.5",
@@ -231,7 +234,7 @@ export function SidebarOnboardingChecklist({
       </div>
 
       {!isMinimized ? (
-        <ul className="flex flex-col gap-0.5 px-2.5 pb-2">
+        <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2 custom-scrollbar-always">
           {items.map((item) => (
             <ChecklistItem
               key={item.id}

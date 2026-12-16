@@ -170,6 +170,8 @@ const routeSessionFrame = (
   /** Report a durable frame's `seq` to this socket's resume cursor. */
   advanceCursor: (seq: number) => void,
   slotMeta: { isFromPlanningAgent?: boolean } = {},
+  /** The server's first frame; it is only sent after authentication. */
+  onSync?: () => void,
 ): unknown | null => {
   const frame: SessionFrame | null = asSessionFrame(raw);
   if (!frame) {
@@ -205,8 +207,10 @@ const routeSessionFrame = (
         .getState()
         .setErrorMessage(frame.detail, "conversation", frame.code);
       return null;
+    case "sync":
+      onSync?.();
+      return null;
     default:
-      // `sync` needs nothing: the cursor advances on durable frames.
       return null;
   }
 };
@@ -272,6 +276,12 @@ export function ConversationWebSocketProvider({
       useErrorMessageStore.getState().clearConnectionError();
     });
   }
+
+  // The server sends its `sync` frame only after the session key is accepted,
+  // so it is the first proof that this socket can carry messages. Until then
+  // the socket is open but inert: anything sent on it is dropped.
+  const mainAuthenticatedRef = useRef(false);
+  const planningAuthenticatedRef = useRef(false);
 
   // Resume cursors, one per socket. Started at connect time (see the lazy
   // `queryParams` below) and advanced per durable frame without re-rendering.
@@ -652,6 +662,10 @@ export function ConversationWebSocketProvider({
           JSON.parse(messageEvent.data),
           mainDeltaBatcherRef.current,
           mainCursorRef.current.observe,
+          {},
+          () => {
+            mainAuthenticatedRef.current = true;
+          },
         );
 
         // History loading for the main conversation is REST-driven now;
@@ -932,6 +946,9 @@ export function ConversationWebSocketProvider({
           planningDeltaBatcherRef.current,
           planningCursorRef.current.observe,
           { isFromPlanningAgent: true },
+          () => {
+            planningAuthenticatedRef.current = true;
+          },
         );
         if (event === null) {
           return;
@@ -1154,6 +1171,7 @@ export function ConversationWebSocketProvider({
       },
       onClose: () => {
         setMainConnectionState("CLOSED");
+        mainAuthenticatedRef.current = false;
         mainDeltaBatcherRef.current?.reset();
         useEventStore.getState().clearStreamingSlots();
       },
@@ -1229,6 +1247,7 @@ export function ConversationWebSocketProvider({
       },
       onClose: () => {
         setPlanningConnectionState("CLOSED");
+        planningAuthenticatedRef.current = false;
         planningDeltaBatcherRef.current?.reset();
         useEventStore.getState().clearStreamingSlots(true);
       },
@@ -1429,8 +1448,19 @@ export function ConversationWebSocketProvider({
         currentMode === "plan" ? planningAgentSocket : mainSocket;
       const targetConversationId =
         currentMode === "plan" ? planningConversationId : conversationId;
+      // The socket reports OPEN as soon as the handshake finishes, before the
+      // server has accepted the session key. A frame written in that window is
+      // dropped (and a user message even fails the handshake), so treat it as
+      // not connected and deliver over REST instead.
+      const socketAuthenticated =
+        currentMode === "plan"
+          ? planningAuthenticatedRef.current
+          : mainAuthenticatedRef.current;
 
-      if (currentSocket?.readyState !== WebSocket.OPEN) {
+      if (
+        currentSocket?.readyState !== WebSocket.OPEN ||
+        !socketAuthenticated
+      ) {
         // WebSocket not connected.
         if (!targetConversationId) {
           // Never fall back to the parent in plan mode: without a planner

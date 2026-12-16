@@ -23,6 +23,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   AgentProfile,
+  AgentProfileSummary,
   SettingsApiResponse,
 } from "@openhands/typescript-client";
 import { test, expect } from "@playwright/test";
@@ -63,21 +64,26 @@ test.describe("onboarding happy path", () => {
   const conversationIds = new Set<string>();
   const headers = { "X-Session-API-Key": SESSION_API_KEY };
   let previousSettings: SettingsApiResponse | undefined;
-  let previousAgentProfile: AgentProfile | undefined;
+  let previousAgentProfiles: AgentProfile[] = [];
 
   test.beforeEach(async ({ request }) => {
     // The list endpoint seeds the default profile on a fresh stack. Preserve
-    // that profile and settings because onboarding updates both of them.
+    // every agent profile and the settings because onboarding repoints the
+    // active agent at the LLM profile it saves.
     const profiles = await request.get(`${BACKEND_URL}/api/agent-profiles`, {
       headers,
     });
     expect(profiles.ok()).toBe(true);
-    const profile = await request.get(
-      `${BACKEND_URL}/api/agent-profiles/default`,
-      { headers },
-    );
-    expect(profile.ok()).toBe(true);
-    previousAgentProfile = (await profile.json()).profile;
+    const summaries = (await profiles.json()).profiles as AgentProfileSummary[];
+    previousAgentProfiles = [];
+    for (const summary of summaries) {
+      const profile = await request.get(
+        `${BACKEND_URL}/api/agent-profiles/${summary.name}`,
+        { headers },
+      );
+      expect(profile.ok(), `snapshot agent profile ${summary.name}`).toBe(true);
+      previousAgentProfiles.push((await profile.json()).profile);
+    }
     const settings = await request.get(`${BACKEND_URL}/api/settings`, {
       headers: { ...headers, "X-Expose-Secrets": "encrypted" },
     });
@@ -125,16 +131,16 @@ test.describe("onboarding happy path", () => {
         await deleteConversation(request, id);
         conversationIds.delete(id);
       }
-      if (previousAgentProfile) {
+      for (const profile of previousAgentProfiles) {
         const restored = await request.post(
-          `${BACKEND_URL}/api/agent-profiles/default`,
+          `${BACKEND_URL}/api/agent-profiles/${profile.name}`,
           {
             headers,
-            data: previousAgentProfile,
+            data: profile,
           },
         );
         expect
-          .soft(restored.ok(), "restore the default agent profile")
+          .soft(restored.ok(), `restore agent profile ${profile.name}`)
           .toBe(true);
       }
       if (previousSettings) {
@@ -281,10 +287,12 @@ test.describe("onboarding happy path", () => {
 
     await test.step("step 3: say hello — verify skip hidden, launch conversation", async () => {
       // Start the conversation script after profile validation has completed.
-      // The first completion generates the title; the second is the agent's
-      // reply. Keep the title distinct from the asserted reply.
+      // The conversation's title generation and the agent's first step both
+      // hit the mock LLM, and their order is not guaranteed, so every scripted
+      // turn returns the reply token. The assertion below only looks at agent
+      // message events, so a title turn that consumes one cannot satisfy it.
       await registerTrajectory(request, "onboarding-hello", [
-        { text: "Onboarding test" },
+        { text: REPLY_TOKEN },
         { text: REPLY_TOKEN },
       ]);
       await activateTrajectory(request, "onboarding-hello");

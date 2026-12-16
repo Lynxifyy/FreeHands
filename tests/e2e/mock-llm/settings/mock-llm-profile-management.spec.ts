@@ -195,6 +195,14 @@ test.describe("active profile deletion + reconciliation", () => {
       // Confirm in the delete modal.
       await page.getByTestId("delete-profile-confirm").click();
 
+      // The delete may need a second round-trip (an agent profile that cites
+      // the LLM profile makes the server answer 409 until the referrer is
+      // repointed), and the reload below cancels any in-flight request. Wait
+      // for the success toast before polling.
+      await expect(
+        page.getByText(`Profile "${ACTIVE_PROFILE}" deleted`),
+      ).toBeVisible({ timeout: 15_000 });
+
       // useEnsureActiveProfile re-activates the only remaining profile. Poll
       // with reload — the delete + activate mutations may take a moment on CI.
       await expect

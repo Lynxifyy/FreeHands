@@ -528,6 +528,9 @@ export default defineConfig(({ command, mode }) => {
               "tests",
               // Deployable services carry their own package.json and deps.
               "deploy/**",
+              // Cached extension checkouts ship their own suites with their
+              // own setup; running them here fails on this app's jsdom globals.
+              ".tmp/**",
               ...NODE_ENV_PILOT_TESTS,
             ],
           },

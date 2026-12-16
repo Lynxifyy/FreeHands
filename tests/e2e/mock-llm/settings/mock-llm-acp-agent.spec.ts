@@ -33,6 +33,7 @@ import {
   resetMockLLM,
   ensureMockLLMProfile,
   ensureMockLLMAgentProfile,
+  activateAgentProfile,
   openAgentProfileEditor,
   selectDropdownOption,
   setChatInput,
@@ -165,6 +166,11 @@ test.describe("mock-LLM ACP agent conversation", () => {
         `acp_command should reference mock-acp-server.py, got: ${JSON.stringify(command)}`,
       ).toBe(true);
     });
+
+    // FreeHands auto-activates the Oli agent profile whenever an LLM profile
+    // exists, which would make step 3 launch an OpenHands agent instead of the
+    // ACP profile edited above. Select the ACP profile the way a user would.
+    await activateAgentProfile(request, "default");
   });
 
   // ── Step 2: Reload and verify the UI reflects saved ACP config ──────
@@ -272,13 +278,21 @@ test.describe("mock-LLM ACP agent conversation", () => {
             },
           );
           if (eventsResp.ok()) {
-            const body = (await eventsResp.json()) as { items?: unknown[] };
+            const body = (await eventsResp.json()) as {
+              items?: {
+                kind?: string;
+                source?: string;
+                llm_message?: { content?: unknown };
+                content?: unknown;
+                message?: unknown;
+              }[];
+            };
             const items = body.items ?? [];
             diag =
               `Events API returned ${items.length} events:\n` +
               items
                 .map(
-                  (e: any) =>
+                  (e) =>
                     `  [${e.kind ?? "?"}] source=${e.source ?? "?"} ${JSON.stringify(
                       e.llm_message?.content ?? e.content ?? e.message ?? "",
                     ).slice(0, 120)}`,

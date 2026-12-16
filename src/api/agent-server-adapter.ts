@@ -890,7 +890,11 @@ function buildBundledSkills(): BundledSkill[] {
         ? ""
         : (window as { __EXTENSIONS_SKILLS_DIR__?: string })
             .__EXTENSIONS_SKILLS_DIR__) || __EXTENSIONS_SKILLS_DIR__;
-    const source = skillsDir ? `${skillsDir}/${entry.name}/SKILL.md` : "public";
+    // Forward slashes keep the wire path stable across platforms; both Node
+    // and Python accept them on Windows.
+    const source = skillsDir
+      ? `${skillsDir.replace(/\\/g, "/")}/${entry.name}/SKILL.md`
+      : "public";
 
     return {
       name: entry.name,

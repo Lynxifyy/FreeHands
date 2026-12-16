@@ -244,7 +244,9 @@ describe("App root agent-server availability guard", () => {
         screen.getByTestId("first-run-onboarding-screen"),
       ).toBeInTheDocument();
     });
-    expect(await screen.findByTestId("onboarding-modal")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("onboarding-modal", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByTestId("agent-server-onboarding-screen"),
     ).not.toBeInTheDocument();

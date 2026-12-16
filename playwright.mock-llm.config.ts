@@ -52,6 +52,21 @@ const STATE_DIR = resolve(".tmp/mock-llm-state");
 // Both STATE_DIR and AUTOMATION_DB_DIR must be cleaned between runs to avoid stale data.
 const AUTOMATION_DB_DIR = join(dirname(STATE_DIR), "automation");
 
+// The agent server keeps profiles and settings in the shared persistence dir
+// (~/.openhands, redirected to .tmp here) rather than in STATE_DIR, so they
+// outlive a run. A leftover LLM profile makes its name a duplicate in the
+// create form, and leftover agent-profile references block deleting it (409),
+// so each run starts from the same empty state CI gets. The skills cache is
+// deliberately kept: re-downloading it on every run is slow and networked.
+const VOLATILE_PERSISTENCE_PATHS = [
+  "profiles",
+  "agent-profiles",
+  "meta-profiles",
+  "provider-connections",
+  "settings.json",
+  "secrets.json",
+].map((entry) => resolve(dirname(STATE_DIR), entry));
+
 // ── URLs ───────────────────────────────────────────────────────────────
 const INGRESS_URL = `http://127.0.0.1:${INGRESS_PORT}/`;
 const MOCK_LLM_URL = `http://127.0.0.1:${MOCK_LLM_PORT}`;
@@ -139,7 +154,13 @@ export default defineConfig({
         // Clean state dir and automation DB dir to avoid stale data between runs.
         // Automation DB is stored outside STATE_DIR (at AUTOMATION_DB_DIR) so both
         // must be cleaned; see scripts/dev-with-automation.mjs startAutomationBackend.
-        `node -e "const fs=require('node:fs'); fs.rmSync('${STATE_DIR}',{recursive:true,force:true}); fs.rmSync('${AUTOMATION_DB_DIR}',{recursive:true,force:true});" && ` +
+        `node -e "const fs=require('node:fs'); for (const p of [${[
+          STATE_DIR,
+          AUTOMATION_DB_DIR,
+          ...VOLATILE_PERSISTENCE_PATHS,
+        ]
+          .map((path) => `'${path}'`)
+          .join(",")}]) fs.rmSync(p,{recursive:true,force:true});" && ` +
         // Build frontend if not already built (CI should pre-build for caching)
         "[ -f build/index.html ] || npm run build:app && " +
         [

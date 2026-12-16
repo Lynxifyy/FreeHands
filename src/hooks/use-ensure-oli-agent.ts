@@ -52,9 +52,13 @@ export function useEnsureOliAgent(): void {
     );
     const activeIsOli = active != null && isOliAgentProfileName(active.name);
     // Only migrate the baseline / no-selection state. A named custom profile or
-    // an ACP agent is a deliberate choice and must not be overridden.
+    // an ACP agent is a deliberate choice and must not be overridden. The
+    // seeded "default" profile only counts as baseline while it is still an
+    // OpenHands agent: switching it to ACP is an edit the user made on purpose.
     const isBaseline =
-      !active || active.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME;
+      !active ||
+      (active.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME &&
+        active.agent_kind === "openhands");
     if (!isBaseline && !activeIsOli) {
       attemptedRef.current = attemptKey;
       return;

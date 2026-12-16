@@ -173,6 +173,11 @@ export const Messages: React.FC<MessagesProps> = React.memo(
             scrollRef={scrollRef}
             getItemKey={renderedItemKey}
             estimateSize={renderedItemSize}
+            // Pagination already caps how many events are mounted, and the
+            // window's estimated row heights do not survive a page being
+            // prepended above the viewport, so only very long accumulations
+            // are worth windowing.
+            minItems={200}
             renderItem={renderRenderedItem}
           />
         ) : (

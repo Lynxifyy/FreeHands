@@ -342,6 +342,18 @@ function dispatchPlanning(event: unknown) {
   dispatchPlanningFrame({ type: "durable", seq: nextSeq++, event });
 }
 
+/**
+ * Deliver the handshake frame the server sends once it has accepted the
+ * session key. Until it arrives the socket is open but inert.
+ */
+function syncMainSocket() {
+  dispatchMainFrame({ type: "sync" });
+}
+
+function syncPlanningSocket() {
+  dispatchPlanningFrame({ type: "sync" });
+}
+
 describe("Conversation websocket behavior", () => {
   beforeEach(() => {
     socketCapture.callIndex = 0;
@@ -935,6 +947,7 @@ describe("Conversation websocket behavior", () => {
     await waitFor(() =>
       expect(screen.getByTestId("connection-state")).toHaveTextContent("OPEN"),
     );
+    syncMainSocket();
     await expect(
       contextCapture.current?.sendMessage(makeSendRequest("new socket")),
     ).resolves.toEqual({ queued: false });
@@ -955,6 +968,7 @@ describe("Conversation websocket behavior", () => {
     socketCapture.mainSocket = mainSocket;
     socketCapture.planningSocket = planningSocket;
     renderProvider({ subConversations: [makeSubConversation()] });
+    syncMainSocket();
 
     await expect(
       contextCapture.current?.sendMessage(makeSendRequest("code message")),
@@ -964,11 +978,38 @@ describe("Conversation websocket behavior", () => {
     );
 
     useConversationStore.setState({ conversationMode: "plan" });
+    syncPlanningSocket();
     await expect(
       contextCapture.current?.sendMessage(makeSendRequest("plan message")),
     ).resolves.toEqual({ queued: false });
     expect(planningSocket.send).toHaveBeenCalledWith(
       JSON.stringify({ ...makeSendRequest("plan message"), run: true }),
+    );
+  });
+
+  it("delivers over REST until the socket reports the auth handshake", async () => {
+    const mainSocket = makeSocket();
+    socketCapture.mainSocket = mainSocket;
+    renderProvider();
+
+    // The socket is open, but the server has not accepted the session key, so
+    // a frame written now would be dropped.
+    await expect(
+      contextCapture.current?.sendMessage(makeSendRequest("before sync")),
+    ).resolves.toEqual({ queued: true });
+    expect(mainSocket.send).not.toHaveBeenCalled();
+    expect(socketCapture.queueMessage).toHaveBeenCalledWith(
+      "conv-main",
+      makeSendRequest("before sync"),
+      { run: true },
+    );
+
+    syncMainSocket();
+    await expect(
+      contextCapture.current?.sendMessage(makeSendRequest("after sync")),
+    ).resolves.toEqual({ queued: false });
+    expect(mainSocket.send).toHaveBeenCalledWith(
+      JSON.stringify({ ...makeSendRequest("after sync"), run: true }),
     );
   });
 
@@ -1051,6 +1092,7 @@ describe("Conversation websocket behavior", () => {
     });
     socketCapture.mainSocket = socket;
     renderProvider();
+    syncMainSocket();
 
     await expect(
       contextCapture.current?.sendMessage(makeSendRequest("hello")),

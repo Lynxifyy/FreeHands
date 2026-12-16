@@ -1,8 +1,10 @@
 import test, { expect } from "@playwright/test";
+import { TOKEN_HARBOR_LABEL } from "#/constants/token-harbor";
 import {
   advanceOnboardingToLlmStep,
   ONBOARDING_BACKEND_STEP,
   showOnboarding,
+  TOKEN_HARBOR_MODEL_NAME,
   waitForOnboardingStep,
 } from "../../support/onboarding-helpers";
 import { routeSessionApiKey, SESSION_API_KEY } from "../utils/mock-llm-helpers";
@@ -63,7 +65,7 @@ test.describe("onboarding recent regressions", () => {
   // Regression coverage for #1077 / PR #1089: first-run LLM setup
   // should default users to the configured default provider and model.
 
-  test("defaults the LLM setup step to OpenAI GPT-5.6 Sol", async ({
+  test("defaults the LLM setup step to Token Harbor DeepSeek V4.1 Flash", async ({
     page,
   }) => {
     await showOnboarding(page, {
@@ -131,18 +133,18 @@ test.describe("onboarding recent regressions", () => {
 
     await expect(
       providerInput,
-      "first-run onboarding should default to the OpenAI provider",
-    ).toHaveValue("OpenAI", { timeout: 10_000 });
+      "first-run onboarding should default to the Token Harbor provider",
+    ).toHaveValue(TOKEN_HARBOR_LABEL, { timeout: 10_000 });
     // The model input displays the model ID without the provider prefix.
     await expect(
       modelInput,
-      "first-run onboarding should default to GPT-5.6 Sol",
-    ).toHaveValue("gpt-5.6-sol", {
+      "first-run onboarding should default to DeepSeek V4.1 Flash",
+    ).toHaveValue(TOKEN_HARBOR_MODEL_NAME, {
       timeout: 10_000,
     });
     await expect(
       page.getByTestId("openhands-account-help"),
-      "OpenHands account helper should be hidden for OpenAI defaults",
+      "OpenHands account helper should be hidden for Token Harbor defaults",
     ).toBeHidden();
   });
 });

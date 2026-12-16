@@ -9,7 +9,7 @@
   "sdkSource": {
     "_comment": "Where the agent-server SDK is installed from when the app provisions its own backend (the npm launcher's uvx path and the Docker image). This fork carries the DeepSeek v4/DSML and announced-action fixes, so it is the default; pin gitRef to an immutable commit for reproducible installs and bump it when the fork advances. Overridable per-run by OH_AGENT_SERVER_LOCAL_PATH (dev checkout), OH_AGENT_SERVER_GIT_REF (any ref), or OH_AGENT_SERVER_VERSION (stock PyPI). A Cloud backend runs agent-server on OpenHands' servers, so the SDK there is whatever that deployment installed — the app can read it via /server_info (see the Settings version card) but cannot change it.",
     "gitRepo": "https://github.com/Lynxifyy/software-agent-sdk-2.0",
-    "gitRef": "5a30018ee1e10efa8bce09a83f469159540c7ccd"
+    "gitRef": "c300722b49e51faa6fad1968a48be0217a1811f8"
   },
   "litellmSource": {
     "_comment": "Where litellm is installed from. The openhands-sdk requires litellm>=1.93.0 and consumes litellm's model map to advertise model capabilities (vision, streaming, function calling). This fork is upstream v1.93.0 plus the DeepSeek V4/V4.1 model-map entries and the Token Harbor (tokenharbor) provider FreeHands relies on (deepseek-v4.1-flash is the recommended default model; deepseek-v4-flash-vision-exp is in the SDK's verified list) that upstream still lacks. Pin gitRef to an immutable commit for reproducible installs and bump it when the fork advances. Overridable per-run by OH_LITELLM_VERSION (stock PyPI) or by omitting it in a stock install.",

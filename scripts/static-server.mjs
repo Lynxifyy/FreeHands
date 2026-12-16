@@ -483,8 +483,10 @@ function makeConfigInjectionScript(
 
   const skillsDir = resolveBundledSkillsDir();
   if (skillsDir) {
+    // POSIX separators keep the value usable by both the browser and the
+    // agent-server regardless of the host OS.
     parts.push(
-      `window.__EXTENSIONS_SKILLS_DIR__=${serializeForInlineScript(skillsDir)};`,
+      `window.__EXTENSIONS_SKILLS_DIR__=${serializeForInlineScript(skillsDir.replace(/\\/g, "/"))};`,
     );
   }
 

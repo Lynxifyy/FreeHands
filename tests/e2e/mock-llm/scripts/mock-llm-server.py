@@ -38,6 +38,10 @@ REPLY_TOKEN = "MOCK_LLM_E2E_REPLY_OK"
 # _is_preflight_ping() so the check never touches the scripted trajectory.
 PREFLIGHT_PING_TEXT = "ping"
 
+# The system prompt the SDK's auto-title helper sends (conversation/title_utils.py).
+# Matched by _is_title_generation() for the same reason.
+TITLE_SYSTEM_PROMPT_MARKER = "generates concise, descriptive titles for conversations"
+
 # SDK exception → (HTTP status, OpenAI error type)
 ERROR_MAP: dict[type, tuple[int, str]] = {
     LLMAuthenticationError: (401, "invalid_api_key"),
@@ -178,6 +182,18 @@ class MockLLMHandler(BaseHTTPRequestHandler):
         # read for the conversation's own completions.
         if _is_preflight_ping(body):
             raw = _preflight_pong(body.get("model"))
+            if body.get("stream"):
+                self._send_streaming(raw)
+            else:
+                self._send_json(200, raw)
+            return
+
+        # ── Conversation auto-title ──
+        # Same treatment: answered here so it never consumes a scripted turn,
+        # and kept out of the request history, which tests read to inspect the
+        # conversation's own completions.
+        if _is_title_generation(body):
+            raw = _title_response(body.get("model"))
             if body.get("stream"):
                 self._send_streaming(raw)
             else:
@@ -398,6 +414,42 @@ def _message_text(message: dict) -> str | None:
             if isinstance(part, dict) and part.get("type") == "text"
         )
     return content.strip() if isinstance(content, str) else None
+
+
+def _is_title_generation(body: dict) -> bool:
+    """Match the SDK's auto-title call (``conversation/title_utils.py``).
+
+    The title request and the agent's first step both hit this server and race
+    each other, so a scripted turn spent on a title starves the conversation
+    script. Its system prompt is stable, so answer it separately.
+    """
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return False
+    system = messages[0]
+    if not isinstance(system, dict) or system.get("role") != "system":
+        return False
+    return TITLE_SYSTEM_PROMPT_MARKER in (_message_text(system) or "")
+
+
+def _title_response(model: str | None) -> dict:
+    return {
+        "id": "chatcmpl-mock-title",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": model or "mock-title",
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": "🧪 Mock LLM conversation",
+                },
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+    }
 
 
 def _preflight_pong(model: str | None) -> dict:

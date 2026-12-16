@@ -85,30 +85,67 @@ export function useScrollToBottom(
   }, [autoscroll]);
 
   useEffect(() => {
-    const dom = scrollRef.current;
-    if (!followContent || !dom || typeof requestAnimationFrame !== "function") {
+    if (!followContent || typeof requestAnimationFrame !== "function") {
       return undefined;
     }
 
-    let lastTop = dom.scrollTop;
+    // The scroll container can attach after this effect first runs (the chat
+    // body mounts with the conversation), so resolve it per frame instead of
+    // bailing out on a null ref and leaving the bottom unreachable.
+    let lastTop: number | null = null;
+    let lastHeight: number | null = null;
+    let listeningOn: HTMLElement | null = null;
     let frame = 0;
+
+    const stopFollowing = () => {
+      autoscrollRef.current = false;
+      setAutoscroll(false);
+    };
+
+    // A wheel-up is unambiguous intent: the windowed list resizes itself as
+    // rows measure, which moves scrollTop without any user input, so the
+    // position alone cannot say who moved it.
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) stopFollowing();
+    };
+
     const follow = () => {
-      const bottom = dom.scrollHeight - dom.clientHeight;
-      if (autoscrollRef.current) {
-        // Content shrinking also lowers scrollTop, but leaves it at the bottom.
-        if (dom.scrollTop < lastTop - 1 && dom.scrollTop < bottom - 1) {
-          autoscrollRef.current = false;
-          setAutoscroll(false);
-        } else if (dom.scrollTop < bottom - 1) {
-          dom.scrollTop = bottom;
-        }
+      const dom = scrollRef.current;
+      if (dom !== listeningOn) {
+        listeningOn?.removeEventListener("wheel", onWheel);
+        dom?.addEventListener("wheel", onWheel, { passive: true });
+        listeningOn = dom;
       }
-      lastTop = dom.scrollTop;
+      if (dom) {
+        const bottom = dom.scrollHeight - dom.clientHeight;
+        const heightChanged =
+          lastHeight !== null && lastHeight !== dom.scrollHeight;
+        if (lastTop === null) lastTop = dom.scrollTop;
+        if (autoscrollRef.current) {
+          // Content shrinking also lowers scrollTop, but leaves it at the
+          // bottom. An upward move at an unchanged height is the user
+          // scrolling up — unless a wheel already said so.
+          if (
+            !heightChanged &&
+            dom.scrollTop < lastTop - 1 &&
+            dom.scrollTop < bottom - 1
+          ) {
+            stopFollowing();
+          } else if (dom.scrollTop < bottom - 1) {
+            dom.scrollTop = bottom;
+          }
+        }
+        lastTop = dom.scrollTop;
+        lastHeight = dom.scrollHeight;
+      }
       frame = requestAnimationFrame(follow);
     };
 
     frame = requestAnimationFrame(follow);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      listeningOn?.removeEventListener("wheel", onWheel);
+    };
   }, [followContent, scrollRef]);
 
   return {

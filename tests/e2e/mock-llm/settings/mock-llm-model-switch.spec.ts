@@ -36,6 +36,8 @@ import {
   createProfileViaUI,
   deleteProfileIfExists,
   setChatInput,
+  BACKEND_URL,
+  SESSION_API_KEY,
 } from "../utils/mock-llm-helpers";
 
 /** Profile B is the switch target — created via the Settings UI. */
@@ -136,6 +138,7 @@ test.describe("mock-LLM /model slash command", () => {
 
   test("step 2: start conversation, switch profile via /model, verify switch", async ({
     page,
+    request,
   }) => {
     test.setTimeout(120_000);
 
@@ -227,7 +230,72 @@ test.describe("mock-LLM /model slash command", () => {
     });
 
     await test.step("verify post-switch agent reply", async () => {
-      await waitForNonUserMessageText(page, POST_SWITCH_REPLY_TOKEN, 30_000);
+      try {
+        // The turn after a switch is slower than a normal one: the app
+        // re-establishes the workspace session and the agent-server swaps the
+        // LLM before running. Measured ~30s in CI, so allow double.
+        await waitForNonUserMessageText(page, POST_SWITCH_REPLY_TOKEN, 60_000);
+      } catch (err) {
+        // Report whether the server ever received the follow-up message, so a
+        // dropped send is distinguishable from an agent that never ran.
+        let diag = "";
+        try {
+          const eventsResp = await request.get(
+            `${BACKEND_URL}/api/conversations/${encodeURIComponent(conversationId)}/events/search`,
+            {
+              headers: { "X-Session-API-Key": SESSION_API_KEY },
+              params: { limit: "50", sort_order: "TIMESTAMP_DESC" },
+            },
+          );
+          if (eventsResp.ok()) {
+            const body = (await eventsResp.json()) as {
+              items?: {
+                kind?: string;
+                source?: string;
+                llm_message?: { content?: unknown };
+                content?: unknown;
+              }[];
+            };
+            diag = (body.items ?? [])
+              .map(
+                (e) =>
+                  `[${e.kind ?? "?"}] source=${e.source ?? "?"} ${JSON.stringify(
+                    e.llm_message?.content ?? e.content ?? "",
+                  ).slice(0, 100)}`,
+              )
+              .join("\n");
+          } else {
+            diag = `events API ${eventsResp.status()}`;
+          }
+        } catch (diagErr) {
+          diag = `events API failed: ${diagErr}`;
+        }
+        try {
+          const reqs = await request.get(
+            "http://127.0.0.1:9999/admin/requests",
+          );
+          const body = (await reqs.json()) as {
+            requests?: {
+              model?: string;
+              messages?: { role?: string; content?: unknown }[];
+            }[];
+          };
+          diag +=
+            "\n--- completions ---\n" +
+            (body.requests ?? [])
+              .map((r, i) => {
+                const last = r.messages?.[r.messages.length - 1];
+                return `${i}: model=${r.model} last=${last?.role}:${JSON.stringify(last?.content).slice(0, 90)}`;
+              })
+              .join("\n");
+        } catch (reqErr) {
+          diag += `\ncompletions query failed: ${reqErr}`;
+        }
+        throw new Error(
+          `Post-switch reply "${POST_SWITCH_REPLY_TOKEN}" missing after 60s.\n${diag}`,
+          { cause: err },
+        );
+      }
     });
 
     // ── Verify: no error banners ──

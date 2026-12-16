@@ -55,6 +55,14 @@ test.describe("mock-LLM agent-server conversation", () => {
     await seedLocalStorage(page);
   });
 
+  // A profile left behind by an earlier run makes PROFILE_NAME a duplicate,
+  // and the create form keeps Save disabled for a taken name.
+  test.beforeAll(async ({ request }) => {
+    await request.delete(`${BACKEND_URL}/api/profiles/${PROFILE_NAME}`, {
+      headers: { "X-Session-API-Key": SESSION_API_KEY },
+    });
+  });
+
   test.afterEach(async ({ page, request }) => {
     // Track any conversation we landed on
     const match = page.url().match(/\/conversations\/([^/?#]+)/);
@@ -73,7 +81,8 @@ test.describe("mock-LLM agent-server conversation", () => {
     }
   });
 
-  // Safety net: delete the shared step3 conversation after all tests complete.
+  // Safety net: delete the shared step3 conversation and the test profile
+  // after all tests complete.
   test.afterAll(async ({ request }) => {
     if (step3ConversationId) {
       try {
@@ -82,6 +91,9 @@ test.describe("mock-LLM agent-server conversation", () => {
         // best-effort
       }
     }
+    await request.delete(`${BACKEND_URL}/api/profiles/${PROFILE_NAME}`, {
+      headers: { "X-Session-API-Key": SESSION_API_KEY },
+    });
   });
 
   // ── Step 1: Create LLM profile via the Settings UI ──────────────────

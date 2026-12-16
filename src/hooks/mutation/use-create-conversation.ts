@@ -16,12 +16,26 @@ import { type InstalledPluginInfo } from "#/api/plugins-management-service";
 import { PLUGINS_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { useStartTasksStore } from "#/stores/start-tasks-store";
 import { launchConversation } from "#/hooks/mutation/resolve-conversation-launch";
+import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { pluginReferenceKey } from "#/utils/plugin-display";
 import {
   mergeStoredConversationMetadata,
   toPluginCoordinates,
   type WorkspaceMode,
 } from "#/api/conversation-metadata-store";
+
+/**
+ * The session key of the local agent server, or `null` when no local backend
+ * is registered. A missing key only costs the socket its first auth frame;
+ * `useWebSocket` sends it once the key resolves.
+ */
+function readLocalSessionApiKey(): string | null {
+  try {
+    return getAgentServerClientOptions().apiKey ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export interface CreateConversationVariables {
   query?: string;
@@ -205,9 +219,17 @@ export const useCreateConversation = ({
         useStartTasksStore.getState().addTask(conversation.id);
       }
 
+      // A local conversation's key is the backend's, known before the detail
+      // refetch lands. Seeding the optimistic record with `null` opened its
+      // session socket unauthenticated: the server dropped the connection on
+      // the first user message and no message could be delivered until the
+      // record refetched. Cloud conversations authenticate by cookie.
+      const sessionApiKey =
+        backend.kind === "cloud" ? null : readLocalSessionApiKey();
+
       return {
         conversation_id: conversationId,
-        session_api_key: null,
+        session_api_key: sessionApiKey,
         url: conversation.agent_server_url,
         task_id: conversation.id,
       };

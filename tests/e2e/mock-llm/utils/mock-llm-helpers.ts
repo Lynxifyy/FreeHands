@@ -229,15 +229,17 @@ export async function waitForNonUserMessageText(
 }
 
 /**
- * Poll the bash events API for a BashOutput containing BASH_TOKEN.
+ * Poll the conversation events API for a successful terminal observation
+ * containing BASH_TOKEN.
  *
- * The agent-server keeps tool executions in a separate bash event stream
- * (`/api/bash/bash_events/search`), not the conversation events API.
- * Conversation events only contain high-level MessageEvents.
+ * The agent's `terminal` tool runs inside the agent process and reports as a
+ * conversation event (`ObservationEvent` carrying a `TerminalObservation`).
+ * `/api/bash/bash_events` only holds the side-channel commands issued through
+ * the bash API, which the agent never calls, so it stays empty here.
  */
 export async function waitForSuccessfulBashObservation(
   request: APIRequestContext,
-  _conversationId: string,
+  conversationId: string,
   timeout = 30_000,
 ) {
   let lastDiag = "no polls yet";
@@ -245,26 +247,39 @@ export async function waitForSuccessfulBashObservation(
     .poll(
       async () => {
         const resp = await request.get(
-          `${BACKEND_URL}/api/bash/bash_events/search`,
+          `${BACKEND_URL}/api/conversations/${encodeURIComponent(conversationId)}/events/search`,
           {
             headers: { "X-Session-API-Key": SESSION_API_KEY },
-            params: { limit: "50", kind__eq: "BashOutput" },
+            params: { limit: "100", sort_order: "TIMESTAMP_DESC" },
           },
         );
         if (!resp.ok()) {
-          lastDiag = `bash events API returned ${resp.status()}`;
+          lastDiag = `events API returned ${resp.status()}`;
           return false;
         }
         const body = (await resp.json()) as { items?: unknown[] };
         const items = body.items ?? [];
-        lastDiag = `${items.length} BashOutput events`;
-        // Success: any BashOutput with exit_code 0 proves our command ran.
-        // The agent-server may return stdout as null for the completion
-        // event, so we accept null stdout when exit_code is 0.
-        return items.some((e: any) => {
-          if (e.kind !== "BashOutput" || e.exit_code !== 0) return false;
-          const stdout = typeof e.stdout === "string" ? e.stdout : "";
-          return stdout.includes(BASH_TOKEN) || e.stdout === null;
+        const observations = items.filter(
+          (e: any) =>
+            e.kind === "ObservationEvent" &&
+            e.observation?.kind === "TerminalObservation",
+        );
+        lastDiag = `${observations.length} terminal observation(s) in ${items.length} events`;
+        return observations.some((e: any) => {
+          const observation = e.observation;
+          if (observation.exit_code !== 0) return false;
+          const output = (
+            Array.isArray(observation.content) ? observation.content : []
+          )
+            .map((part: any) =>
+              typeof part?.text === "string" ? part.text : "",
+            )
+            .join("\n");
+          return (
+            output.includes(BASH_TOKEN) ||
+            (typeof observation.command === "string" &&
+              observation.command.includes(BASH_TOKEN))
+          );
         });
       },
       { timeout },
@@ -560,7 +575,23 @@ export async function ensureMockLLMAgentProfile(
     `save agent profile "${name}": ${saveResp.status()}`,
   ).toBe(true);
 
-  // Activate needs the stable id; the save response only echoes the name.
+  await activateAgentProfile(request, name);
+}
+
+/**
+ * Activate an agent profile by name through the API.
+ *
+ * Activation needs the stable id, which the save response does not echo.
+ */
+export async function activateAgentProfile(
+  request: APIRequestContext,
+  name: string,
+) {
+  const headers = {
+    "X-Session-API-Key": SESSION_API_KEY,
+    "Content-Type": "application/json",
+  };
+
   const detailResp = await retryOnTransient(
     request,
     "GET",

@@ -20,7 +20,17 @@ function createMockScrollElement(initialScrollHeight = 1000) {
     state.scrollTop = value;
   });
 
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+
   const element = {
+    addEventListener: (type: string, handler: (event: unknown) => void) => {
+      const set = listeners.get(type) ?? new Set();
+      set.add(handler);
+      listeners.set(type, set);
+    },
+    removeEventListener: (type: string, handler: (event: unknown) => void) => {
+      listeners.get(type)?.delete(handler);
+    },
     get scrollTop() {
       return state.scrollTop;
     },
@@ -35,7 +45,11 @@ function createMockScrollElement(initialScrollHeight = 1000) {
     },
   } as unknown as HTMLDivElement;
 
-  return { element, scrollTopSetter, state };
+  const dispatch = (type: string, event: unknown) => {
+    listeners.get(type)?.forEach((handler) => handler(event));
+  };
+
+  return { element, scrollTopSetter, state, dispatch };
 }
 
 describe("useScrollToBottom", () => {
@@ -167,6 +181,7 @@ describe("useScrollToBottom", () => {
       tick();
 
       // The user scrolls up before React has re-rendered with autoScroll off.
+      act(() => mock.dispatch("wheel", { deltaY: -120 }));
       mock.state.scrollTop = 300;
       mock.state.scrollHeight = 1100;
       tick();
@@ -176,6 +191,19 @@ describe("useScrollToBottom", () => {
       mock.state.scrollHeight = 1200;
       tick();
       expect(mock.state.scrollTop).toBe(300);
+    });
+
+    it("keeps following when the list resizes itself", () => {
+      renderHook(() => useScrollToBottom(ref, true));
+      tick();
+
+      // Windowing turns on: the list swaps measured rows for estimates, which
+      // moves scrollTop far above the new bottom with no user input.
+      mock.state.scrollHeight = 9000;
+      mock.state.scrollTop = 1500;
+      tick();
+
+      expect(mock.state.scrollTop).toBe(8500);
     });
 
     it("does not mistake the content shrinking for the user scrolling up", () => {
@@ -201,6 +229,21 @@ describe("useScrollToBottom", () => {
       mock.state.scrollHeight = 1100;
       tick();
       expect(mock.state.scrollTop).toBe(100);
+    });
+
+    it("picks the container up when it attaches after mount", () => {
+      const lateRef = { current: null } as RefObject<HTMLDivElement | null>;
+      renderHook(() => useScrollToBottom(lateRef, true));
+
+      tick();
+      expect(mock.scrollTopSetter).not.toHaveBeenCalled();
+
+      // The conversation rendered its chat body after the first frame.
+      lateRef.current = mock.element;
+      mock.state.scrollHeight = 1200;
+      tick();
+
+      expect(mock.state.scrollTop).toBe(700);
     });
 
     it("only runs while content is growing", () => {
