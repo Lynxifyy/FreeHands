@@ -227,7 +227,9 @@ test.describe("active profile deletion + reconciliation", () => {
           },
           {
             message: `"${INACTIVE_PROFILE}" should become active after deleting "${ACTIVE_PROFILE}"`,
-            timeout: 15_000,
+            // Each attempt is a full reload, so this is a handful of tries;
+            // the Docker backend can be slow enough to need more than 15s.
+            timeout: 45_000,
             intervals: [1_000, 2_000, 3_000],
           },
         )

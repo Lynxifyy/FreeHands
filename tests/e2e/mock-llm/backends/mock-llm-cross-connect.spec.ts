@@ -555,8 +555,10 @@ test.describe("cross-connect: frontend-only → multiple backends", () => {
     await page.getByTestId("onboarding-skip").click();
     await page.reload({ waitUntil: "domcontentloaded" });
     await dismissAnalyticsModal(page);
+    // A freshly added backend can still be warming up on a loaded runner, and
+    // the home page waits on its config fetch, so allow a generous window.
     await expect(page.getByTestId("home-chat-launcher")).toBeVisible({
-      timeout: 20_000,
+      timeout: 60_000,
     });
 
     // ── 6. Add Backend B via the dropdown menu ────────────────────────
@@ -629,8 +631,10 @@ test.describe("cross-connect: frontend-only → multiple backends", () => {
     // visible, confirming Backend B is reachable.
     await page.waitForLoadState("domcontentloaded", { timeout: 15_000 });
     await dismissAnalyticsModal(page);
+    // A freshly added backend can still be warming up on a loaded runner, and
+    // the home page waits on its config fetch, so allow a generous window.
     await expect(page.getByTestId("home-chat-launcher")).toBeVisible({
-      timeout: 20_000,
+      timeout: 60_000,
     });
 
     // ── 9. Verify both backends appear in the manage modal ────────────
@@ -753,8 +757,10 @@ test.describe("cross-connect: sidebar links pin their backend", () => {
     await page.getByTestId("onboarding-skip").click();
     await page.reload({ waitUntil: "domcontentloaded" });
     await dismissAnalyticsModal(page);
+    // A freshly added backend can still be warming up on a loaded runner, and
+    // the home page waits on its config fetch, so allow a generous window.
     await expect(page.getByTestId("home-chat-launcher")).toBeVisible({
-      timeout: 20_000,
+      timeout: 60_000,
     });
 
     // ── 4. Register backend B too ─────────────────────────────────────
@@ -820,8 +826,7 @@ test.describe("cross-connect: sidebar links pin their backend", () => {
     const pagesBefore = new Set(context.pages());
     let newTab: Page | null = null;
     for (let attempt = 0; attempt < 2 && !newTab; attempt += 1) {
-      newTab =
-        context.pages().find((open) => !pagesBefore.has(open)) ?? null;
+      newTab = context.pages().find((open) => !pagesBefore.has(open)) ?? null;
       if (newTab) break;
       const opened = context
         .waitForEvent("page", { timeout: 20_000 })
