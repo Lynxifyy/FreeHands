@@ -1,4 +1,4 @@
-import React, { useId, useMemo } from "react";
+import React, { useMemo } from "react";
 import { useReducedMotion } from "framer-motion";
 import { cn } from "#/utils/utils";
 
@@ -6,12 +6,12 @@ import { cn } from "#/utils/utils";
  * The gradient is an oversized repeating pattern; animating background-position
  * by exactly one period loops with no visible jump and no muted gap between
  * sweeps (the pattern is periodic, so a highlight is always near the text).
+ * The `oh-text-shimmer` keyframes in `tailwind.css` encode that one-period
+ * travel; instances only vary the duration.
  */
 const SHIMMER_BACKGROUND_SIZE = "200%";
 /** Gradient period as a percentage of the (oversized) background image. */
 const SHIMMER_PERIOD = 8;
-/** Shifting background-position by one period == 2 * period (image is 2x wide). */
-const SHIMMER_TRAVEL = SHIMMER_PERIOD * 2;
 
 export type TextShimmerProps = {
   children: string;
@@ -31,8 +31,6 @@ function TextShimmerComponent({
   ...rest
 }: TextShimmerProps) {
   const reduceMotion = useReducedMotion();
-  const reactId = useId();
-  const animationName = `oh-text-shimmer-${reactId.replace(/:/g, "")}`;
 
   // Wider spread => wider bright band within each repeating period.
   const bandHalfWidth = useMemo(
@@ -51,9 +49,9 @@ function TextShimmerComponent({
       backgroundClip: "text",
       color: "transparent",
       WebkitTextFillColor: "transparent",
-      animation: `${animationName} ${duration}s linear infinite`,
+      animation: `oh-text-shimmer ${duration}s linear infinite`,
     } as React.CSSProperties;
-  }, [animationName, bandHalfWidth, duration, style]);
+  }, [bandHalfWidth, duration, style]);
 
   if (reduceMotion) {
     return (
@@ -68,20 +66,13 @@ function TextShimmerComponent({
   }
 
   return (
-    <>
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `@keyframes ${animationName}{from{background-position:${SHIMMER_TRAVEL}% center}to{background-position:0% center}}`,
-        }}
-      />
-      <Component
-        className={cn("relative inline-block", className)}
-        style={shimmerStyle}
-        {...rest}
-      >
-        {children}
-      </Component>
-    </>
+    <Component
+      className={cn("relative inline-block", className)}
+      style={shimmerStyle}
+      {...rest}
+    >
+      {children}
+    </Component>
   );
 }
 

@@ -96,7 +96,10 @@ export function useStreamedText(target: string): string {
     let lastTick = 0;
     const tick = (now: number) => {
       frameRef.current = null;
-      const elapsed = lastTick ? now - lastTick : 16;
+      // A backgrounded tab stops getting frames, so the first one after
+      // returning can be seconds late. Clamping keeps that resume from
+      // dumping the whole queued reply in a single frame.
+      const elapsed = Math.min(lastTick ? now - lastTick : 16, 100);
       lastTick = now;
 
       const backlog = target.length - positionRef.current;
@@ -113,6 +116,12 @@ export function useStreamedText(target: string): string {
           if (boundary !== -1 && boundary - nextLength <= 12) {
             nextLength = boundary + 1;
           }
+        }
+        // The snap can pass the fractional position; without moving it too,
+        // the following frames advance from behind the text already on screen
+        // and stall until the position catches up.
+        if (nextLength > positionRef.current) {
+          positionRef.current = nextLength;
         }
         commit(target.slice(0, nextLength));
       }

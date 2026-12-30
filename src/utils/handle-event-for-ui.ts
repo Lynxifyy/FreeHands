@@ -278,9 +278,11 @@ export const clearStreamingSlots = (
 };
 
 /**
- * Handles adding an event to the UI events array
- * Replaces actions with observations when they arrive (so UI shows observation instead of action)
- * Exception: ThinkAction is NOT replaced because the thought content is in the action, not in the observation
+ * Apply one durable event to `target` in place; the caller owns the copy.
+ *
+ * Replaces actions with observations when they arrive (so UI shows observation
+ * instead of action). Exception: ThinkAction is NOT replaced because the
+ * thought content is in the action, not in the observation.
  *
  * ACPToolCallEvent merge: the SDK emits two events per ``tool_call_id`` — an
  * early ``started`` event (``pending`` / ``in_progress``) and one terminal
@@ -289,57 +291,57 @@ export const clearStreamingSlots = (
  * updates from running to its result, exactly like an observation superseding
  * its action below.
  */
-export const handleEventForUI = (
-  event: UIEvent,
-  uiEvents: UIEvent[],
-): UIEvent[] => {
-  const newUiEvents = [...uiEvents];
+const applyEventForUI = (event: UIEvent, uiEvents: UIEvent[]): void => {
+  // `uiEvents` is the caller's working copy, so mutating it in place is the
+  // point of the batch path below. Bind it to a local name to keep the mutation
+  // from reading as a reassigned parameter.
+  const target = uiEvents;
 
   // The durable event *is* the item: the SDK mints its id when the stream
   // opens, so one equality test retires the slot — and replacing in place
   // keeps the finished message where the streamed text already was.
   const eventId = "id" in event ? event.id : undefined;
   if (eventId !== undefined) {
-    const slotIndex = findSlotIndex(newUiEvents, eventId);
+    const slotIndex = findSlotIndex(target, eventId);
     if (slotIndex !== -1) {
-      newUiEvents[slotIndex] = event;
-      return newUiEvents;
+      target[slotIndex] = event;
+      return;
     }
   }
 
   if (isACPToolCallEvent(event)) {
-    const existingIndex = newUiEvents.findIndex(
+    const existingIndex = target.findIndex(
       (uiEvent) =>
         isACPToolCallEvent(uiEvent) &&
         uiEvent.tool_call_id === event.tool_call_id,
     );
     if (existingIndex !== -1) {
-      newUiEvents[existingIndex] = event;
+      target[existingIndex] = event;
     } else {
-      newUiEvents.push(event);
+      target.push(event);
     }
-    return newUiEvents;
+    return;
   }
 
   if (isObservationEvent(event)) {
     // Don't add ThinkObservation at all - we keep the ThinkAction instead
-    // The thought content is in the action, not the observation
+    // The thought content is in the action, not in the observation
     if (event.observation.kind === "ThinkObservation") {
-      return newUiEvents;
+      return;
     }
 
     // Don't add FinishObservation at all - we keep the FinishAction instead
     // Both contain the same message content, so we only need to display one
     // This also prevents duplicate messages when events arrive out of order due to React batching
     if (event.observation.kind === "FinishObservation") {
-      return newUiEvents;
+      return;
     }
   }
 
   if (isUserRejectObservation(event)) {
     // Like their observations above, a rejection never replaces a ThinkAction
     // or FinishAction: the content to display is in the action itself
-    const rejectedAction = newUiEvents.find(
+    const rejectedAction = target.find(
       (uiEvent) => uiEvent.id === event.action_id,
     );
     if (
@@ -348,7 +350,7 @@ export const handleEventForUI = (
       (rejectedAction.action.kind === "ThinkAction" ||
         rejectedAction.action.kind === "FinishAction")
     ) {
-      return newUiEvents;
+      return;
     }
   }
 
@@ -356,19 +358,43 @@ export const handleEventForUI = (
   // does; left unreplaced, the rejected action would keep reading as in flight.
   if (isObservationEvent(event) || isUserRejectObservation(event)) {
     // Find and replace the corresponding action from uiEvents
-    const actionIndex = newUiEvents.findIndex(
+    const actionIndex = target.findIndex(
       (uiEvent) => uiEvent.id === event.action_id,
     );
     if (actionIndex !== -1) {
-      newUiEvents[actionIndex] = event;
+      target[actionIndex] = event;
     } else {
       // Action not found in uiEvents, just add the observation
-      newUiEvents.push(event);
+      target.push(event);
     }
   } else {
     // For non-observation events, just add them to uiEvents
-    newUiEvents.push(event);
+    target.push(event);
   }
+};
 
-  return newUiEvents;
+export const handleEventForUI = (
+  event: UIEvent,
+  uiEvents: UIEvent[],
+): UIEvent[] => {
+  const nextUiEvents = [...uiEvents];
+  applyEventForUI(event, nextUiEvents);
+  return nextUiEvents;
+};
+
+/**
+ * Apply a batch of durable events, copying the list once instead of once per
+ * event. Paginated history replays hundreds of events into an already long
+ * conversation, where a copy per event is quadratic.
+ */
+export const handleEventsForUI = (
+  events: UIEvent[],
+  uiEvents: UIEvent[],
+): UIEvent[] => {
+  if (events.length === 0) return uiEvents;
+  const nextUiEvents = [...uiEvents];
+  for (const event of events) {
+    applyEventForUI(event, nextUiEvents);
+  }
+  return nextUiEvents;
 };

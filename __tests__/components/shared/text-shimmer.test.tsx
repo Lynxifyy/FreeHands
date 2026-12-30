@@ -26,6 +26,17 @@ describe("TextShimmer", () => {
     expect(shimmer.style.backgroundImage).toContain("var(--oh-foreground)");
     expect(shimmer.style.backgroundImage).toContain("var(--oh-muted)");
     expect(shimmer.style.backgroundSize).toBe("200% 100%");
-    expect(shimmer.style.animation).toContain("oh-text-shimmer-");
+    expect(shimmer.style.animation).toContain("oh-text-shimmer");
+    expect(shimmer.style.animation).toContain("3s");
+  });
+
+  it("uses the shared keyframes instead of injecting a style element", () => {
+    const { container } = render(
+      <TextShimmer data-testid="shimmer">Sending...</TextShimmer>,
+    );
+
+    // A per-instance <style> would need `style-src 'unsafe-inline'` and adds a
+    // DOM node for every mounted shimmer.
+    expect(container.querySelector("style")).toBeNull();
   });
 });

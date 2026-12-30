@@ -19,6 +19,7 @@ import {
   appendStreamingDeltas,
   clearStreamingSlots,
   handleEventForUI,
+  handleEventsForUI,
   openStreamingSlot,
 } from "#/utils/handle-event-for-ui";
 
@@ -231,6 +232,26 @@ describe("handleEventForUI", () => {
       mockObservationEvent,
       anotherActionEvent,
     ]);
+  });
+
+  describe("handleEventsForUI", () => {
+    it("applies a whole page of events without mutating the input list", () => {
+      const initialUiEvents = [mockMessageEvent];
+      const result = handleEventsForUI(
+        [mockActionEvent, mockObservationEvent],
+        initialUiEvents,
+      );
+
+      expect(result).toEqual([mockMessageEvent, mockObservationEvent]);
+      expect(initialUiEvents).toEqual([mockMessageEvent]);
+      expect(result).not.toBe(initialUiEvents);
+    });
+
+    it("returns the same list for an empty page", () => {
+      const initialUiEvents = [mockMessageEvent];
+
+      expect(handleEventsForUI([], initialUiEvents)).toBe(initialUiEvents);
+    });
   });
 
   it("should NOT replace ThinkAction with ThinkObservation", () => {

@@ -1,9 +1,27 @@
+import { createHash, randomBytes } from "node:crypto";
+
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const GITHUB_USER_URL = "https://api.github.com/user";
 const GITHUB_EMAILS_URL = "https://api.github.com/user/emails";
 
+/**
+ * How long an OIDC discovery document is reused. IdPs rotate keys and
+ * endpoints, so a process-lifetime cache breaks logins until a restart.
+ */
+const DISCOVERY_TTL_MS = 60 * 60 * 1000;
+
 export class AuthConfigError extends Error {}
+
+/**
+ * S256 PKCE pair for one authorization request. GitHub OAuth apps do not
+ * support PKCE, so callers only use this for OIDC.
+ */
+export function createPkcePair() {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  return { verifier, challenge };
+}
 
 /**
  * OAuth/OIDC login. OIDC wins when an issuer is configured; otherwise GitHub
@@ -11,7 +29,11 @@ export class AuthConfigError extends Error {}
  * production, so a misconfigured deployment fails closed instead of logging
  * every visitor in as the same user.
  */
-export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
+export function createAuth({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  now = () => Date.now(),
+} = {}) {
   const publicUrl = (env.PUBLIC_URL ?? "http://localhost:8787").replace(/\/+$/, "");
   const redirectUri = `${publicUrl}/api/authenticate/callback`;
   const oidcIssuer = env.OIDC_ISSUER?.replace(/\/+$/, "");
@@ -21,10 +43,17 @@ export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } =
   const oidcClientSecret = env.OIDC_CLIENT_SECRET;
   const devUser = env.NODE_ENV === "production" ? undefined : env.FREEHANDS_DEV_USER;
   let discovery = null;
+  let discoveryExpiresAt = 0;
+  let discoveryInFlight = null;
 
   async function oidcMetadata() {
     if (!oidcIssuer) throw new AuthConfigError("OIDC_ISSUER is not set");
-    if (!discovery) {
+    if (discovery && now() < discoveryExpiresAt) {
+      return discovery;
+    }
+    // Single-flight: concurrent logins share one refresh instead of each
+    // fetching discovery for themselves.
+    discoveryInFlight ??= (async () => {
       const response = await fetchImpl(
         `${oidcIssuer}/.well-known/openid-configuration`,
       );
@@ -33,9 +62,14 @@ export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } =
           `OIDC discovery failed with HTTP ${response.status}`,
         );
       }
-      discovery = await response.json();
-    }
-    return discovery;
+      const metadata = await response.json();
+      discovery = metadata;
+      discoveryExpiresAt = now() + DISCOVERY_TTL_MS;
+      return metadata;
+    })().finally(() => {
+      discoveryInFlight = null;
+    });
+    return discoveryInFlight;
   }
 
   return {
@@ -44,7 +78,7 @@ export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } =
     devUser,
     provider: oidcIssuer ? "oidc" : githubClientId ? "github" : devUser ? "dev" : null,
 
-    async authorizeUrl(state) {
+    async authorizeUrl(state, { codeChallenge } = {}) {
       if (oidcIssuer) {
         const metadata = await oidcMetadata();
         const url = new URL(metadata.authorization_endpoint);
@@ -53,6 +87,10 @@ export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } =
         url.searchParams.set("redirect_uri", redirectUri);
         url.searchParams.set("scope", "openid email profile");
         url.searchParams.set("state", state);
+        if (codeChallenge) {
+          url.searchParams.set("code_challenge", codeChallenge);
+          url.searchParams.set("code_challenge_method", "S256");
+        }
         return url.toString();
       }
       if (githubClientId) {
@@ -68,7 +106,7 @@ export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } =
       );
     },
 
-    async exchange(code) {
+    async exchange(code, { codeVerifier } = {}) {
       if (oidcIssuer) {
         const metadata = await oidcMetadata();
         const body = new URLSearchParams({
@@ -78,6 +116,9 @@ export function createAuth({ env = process.env, fetchImpl = globalThis.fetch } =
           client_id: oidcClientId ?? "",
           client_secret: oidcClientSecret ?? "",
         });
+        if (codeVerifier) {
+          body.set("code_verifier", codeVerifier);
+        }
         const tokenResponse = await fetchImpl(metadata.token_endpoint, {
           method: "POST",
           headers: { "content-type": "application/x-www-form-urlencoded" },

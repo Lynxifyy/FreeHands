@@ -12,6 +12,7 @@ import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { RepositorySelection } from "#/api/open-hands.types";
 import { formatTimeDelta } from "#/utils/format-time-delta";
+import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import {
   hoverRevealActionClassName,
   hoverRevealPinnedTimestampClassName,
@@ -175,15 +176,18 @@ export function ConversationCard({
     if (conversationId) {
       try {
         const data = await ConversationService.getVSCodeUrl(conversationId);
-        if (data.vscode_url) {
-          const transformedUrl = transformVSCodeUrl(data.vscode_url);
-          if (transformedUrl) {
-            window.open(transformedUrl, "_blank");
-          }
+        const transformedUrl = data.vscode_url
+          ? transformVSCodeUrl(data.vscode_url)
+          : null;
+        if (transformedUrl) {
+          // `noopener,noreferrer` keeps the external VS Code origin from
+          // reaching back into this window through `window.opener`.
+          window.open(transformedUrl, "_blank", "noopener,noreferrer");
+        } else {
+          displayErrorToast(t(I18nKey.VSCODE$URL_NOT_AVAILABLE));
         }
-        // VS Code URL not available
       } catch {
-        // Failed to fetch VS Code URL
+        displayErrorToast(t(I18nKey.VSCODE$FETCH_ERROR));
       }
     }
 
