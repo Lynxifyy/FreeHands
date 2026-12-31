@@ -17,6 +17,43 @@ import {
 
 export type ChatMessagePendingStatus = "sending" | "error";
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand on non-HTTPS or denied clipboard permissions.
+  }
+
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "0";
+  textarea.style.left = "-9999px";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+
+  let copied = false;
+  try {
+    textarea.focus();
+    textarea.select();
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+
+  return copied;
+}
+
 interface ChatMessageProps {
   type: SourceType;
   message: string;
@@ -63,8 +100,10 @@ export function ChatMessage({
   }, [message]);
 
   const handleCopyToClipboard = async () => {
-    await navigator.clipboard.writeText(message);
-    setIsCopy(true);
+    const copied = await copyTextToClipboard(message);
+    if (copied) {
+      setIsCopy(true);
+    }
   };
 
   React.useEffect(() => {
@@ -170,48 +209,6 @@ export function ChatMessage({
         !isPendingUserMessage && "last:mb-4",
       )}
     >
-      <div
-        className={cn(
-          "absolute -top-2.5 -right-2.5 z-10 flex items-center gap-1 transition-opacity",
-          pendingStatus === "sending"
-            ? "hidden"
-            : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto",
-        )}
-        onClick={(event) => event.stopPropagation()}
-      >
-        {actions?.map((action, index) =>
-          action.tooltip ? (
-            <StyledTooltip key={index} content={action.tooltip} placement="top">
-              <button
-                type="button"
-                onClick={action.onClick}
-                className="button-base p-1 cursor-pointer"
-                aria-label={action.tooltip}
-              >
-                {action.icon}
-              </button>
-            </StyledTooltip>
-          ) : (
-            <button
-              key={index}
-              type="button"
-              onClick={action.onClick}
-              className="button-base p-1 cursor-pointer"
-              aria-label={`Action ${index + 1}`}
-            >
-              {action.icon}
-            </button>
-          ),
-        )}
-
-        <CopyToClipboardButton
-          isHidden={false}
-          isDisabled={isCopy}
-          onClick={handleCopyToClipboard}
-          mode={isCopy ? "copied" : "copy"}
-        />
-      </div>
-
       {renderedMessageContent}
 
       {canStopPendingMessage ? (
@@ -251,6 +248,50 @@ export function ChatMessage({
       ) : null}
 
       {children}
+
+      <div
+        data-testid="chat-message-actions"
+        className={cn(
+          "relative z-[2] mt-1 flex items-center gap-1 transition-opacity",
+          type === "user" ? "justify-end" : "justify-start",
+          pendingStatus === "sending"
+            ? "hidden"
+            : "opacity-100 pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:opacity-60 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100",
+        )}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {actions?.map((action, index) =>
+          action.tooltip ? (
+            <StyledTooltip key={index} content={action.tooltip} placement="top">
+              <button
+                type="button"
+                onClick={action.onClick}
+                className="button-base p-1 cursor-pointer"
+                aria-label={action.tooltip}
+              >
+                {action.icon}
+              </button>
+            </StyledTooltip>
+          ) : (
+            <button
+              key={index}
+              type="button"
+              onClick={action.onClick}
+              className="button-base p-1 cursor-pointer"
+              aria-label={`Action ${index + 1}`}
+            >
+              {action.icon}
+            </button>
+          ),
+        )}
+
+        <CopyToClipboardButton
+          isHidden={false}
+          isDisabled={isCopy}
+          onClick={handleCopyToClipboard}
+          mode={isCopy ? "copied" : "copy"}
+        />
+      </div>
     </article>
   );
 

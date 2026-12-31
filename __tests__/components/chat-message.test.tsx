@@ -161,6 +161,34 @@ describe("ChatMessage", () => {
     expect(copyButton).toHaveFocus();
   });
 
+  it("should keep copy button rendered and visible without hover on user and agent messages", () => {
+    const { unmount } = render(<ChatMessage type="user" message="Hello" />);
+    const userActions = screen.getByTestId("chat-message-actions");
+    const userCopy = screen.getByTestId("copy-to-clipboard");
+    expect(userCopy).toBeVisible();
+    expect(userActions).not.toHaveClass("hidden");
+    expect(userActions).not.toHaveClass("opacity-0");
+    expect(userActions).not.toHaveClass("pointer-events-none");
+    expect(userActions).toHaveClass("justify-end");
+    unmount();
+
+    render(<ChatMessage type="agent" message="Hi there" />);
+    const agentActions = screen.getByTestId("chat-message-actions");
+    const agentCopy = screen.getByTestId("copy-to-clipboard");
+    expect(agentCopy).toBeVisible();
+    expect(agentActions).not.toHaveClass("hidden");
+    expect(agentActions).not.toHaveClass("opacity-0");
+    expect(agentActions).not.toHaveClass("pointer-events-none");
+    expect(agentActions).toHaveClass("justify-start");
+  });
+
+  it("should hide copy actions while a user message is sending", () => {
+    render(
+      <ChatMessage type="user" message="Sending..." pendingStatus="sending" />,
+    );
+    expect(screen.getByTestId("chat-message-actions")).toHaveClass("hidden");
+  });
+
   it("should copy content to clipboard", async () => {
     const user = userEvent.setup();
     render(<ChatMessage type="user" message="Hello, World!" />);
@@ -171,6 +199,41 @@ describe("ChatMessage", () => {
     await waitFor(() =>
       expect(navigator.clipboard.readText()).resolves.toBe("Hello, World!"),
     );
+  });
+
+  it("should fall back to execCommand when clipboard API rejects", async () => {
+    const user = userEvent.setup();
+    const originalWriteText = navigator.clipboard.writeText;
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: vi.fn().mockRejectedValue(new Error("Permission denied")),
+      configurable: true,
+    });
+    const execCommandSpy = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      value: execCommandSpy,
+      configurable: true,
+    });
+
+    try {
+      render(<ChatMessage type="agent" message="Fallback copy text" />);
+      const copyButton = screen.getByTestId("copy-to-clipboard");
+      await user.click(copyButton);
+
+      await waitFor(() => {
+        expect(execCommandSpy).toHaveBeenCalledWith("copy");
+        expect(copyButton).toBeDisabled();
+      });
+    } finally {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: originalWriteText,
+        configurable: true,
+      });
+      Object.defineProperty(document, "execCommand", {
+        value: originalExecCommand,
+        configurable: true,
+      });
+    }
   });
 
   it("should render a component passed as a prop", () => {
