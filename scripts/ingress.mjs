@@ -26,6 +26,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { DEFAULT_BIND_HOST, resolveBindHost } from "./bind-host.mjs";
+import { createLogger } from "./console-logger.mjs";
 import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
   createProxyHandlers,
@@ -37,6 +38,8 @@ import {
   proxyServerInfoRequest,
   serializeInlineScriptValue,
 } from "./proxy-utils.mjs";
+
+const log = createLogger("ingress");
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Configuration
@@ -183,7 +186,7 @@ function buildConfig(args, env = process.env) {
       const envRoutes = JSON.parse(env.INGRESS_ROUTES);
       routes = { ...routes, ...envRoutes };
     } catch (e) {
-      console.error("Failed to parse INGRESS_ROUTES:", e.message);
+      log.error(`Failed to parse INGRESS_ROUTES: ${e.message}`);
     }
   }
 
@@ -276,7 +279,7 @@ export function startIngress(config) {
   // bubble up as unhandled errors on the underlying TCP socket.
   server.on("clientError", (err, socket) => {
     if (!isBenignSocketError(err)) {
-      console.error("Client error:", err.message);
+      log.error(`Client error: ${err.message}`);
     }
     if (socket.writable) {
       socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -347,7 +350,7 @@ if (isMainModule) {
   const config = buildConfig(args);
 
   if (Object.keys(config.routes).length === 0 && !config.defaultBackend) {
-    console.error(
+    log.error(
       "Error: No routes configured. Use --route or --default options.",
     );
     console.error("Run with --help for usage information.");

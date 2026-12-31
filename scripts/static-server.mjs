@@ -37,6 +37,7 @@ import { pathToFileURL } from "node:url";
 import sirv from "sirv";
 
 import { applySessionKeyPolicy, DEFAULT_BIND_HOST } from "./bind-host.mjs";
+import { createLogger } from "./console-logger.mjs";
 import { applySecurityHeaders } from "./security-headers.mjs";
 import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
@@ -59,11 +60,13 @@ process.on("uncaughtException", (err) => {
     err.syscall === "open" &&
     (err.code === "EACCES" || err.code === "ENOENT" || err.code === "EISDIR");
   if (readFailure) {
-    console.error(`Static asset read failed: ${err.message}`);
+    log.error(`Static asset read failed: ${err.message}`);
     return;
   }
   throw err;
 });
+
+const log = createLogger("static");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SPA fallback helpers
@@ -839,7 +842,11 @@ export function startStaticServer(config) {
       rejectPrefixes,
       basePath,
     ).catch((err) => {
-      console.error(`Static handler error for ${req.url}:`, err);
+      log.error(
+        `Static handler error for ${req.url}: ${
+          err instanceof Error ? (err.stack ?? err.message) : String(err)
+        }`,
+      );
       if (!res.headersSent) {
         res.writeHead(500);
         res.end("Internal Server Error");
@@ -903,7 +910,7 @@ if (isMainModule) {
     const config = parseArgs();
     await startStaticServer(config);
   } catch (err) {
-    console.error(err instanceof Error ? err.message : err);
+    log.error(err instanceof Error ? err.message : String(err));
     process.exit(1);
   }
 }

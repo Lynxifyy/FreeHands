@@ -224,6 +224,8 @@ RUN chmod -R a+rX /opt/agent-canvas/frontend/site
 # Copy the static-server scripts and their production runtime deps.
 COPY scripts/static-server.mjs /opt/agent-canvas/static-server.mjs
 COPY scripts/bind-host.mjs /opt/agent-canvas/bind-host.mjs
+COPY scripts/console-logger.mjs /opt/agent-canvas/console-logger.mjs
+COPY scripts/security-headers.mjs /opt/agent-canvas/security-headers.mjs
 COPY scripts/proxy-utils.mjs /opt/agent-canvas/proxy-utils.mjs
 # static-server.mjs mounts the MARS web bridge, which pulls in these modules.
 COPY scripts/http-body.mjs /opt/agent-canvas/http-body.mjs
