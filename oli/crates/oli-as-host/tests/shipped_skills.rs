@@ -38,6 +38,8 @@ fn every_shipped_skill_script_runs_on_the_embedded_engine() {
         .invoke("repo-triage", "locate", &json!({ "query": "sidebar" }), &mut recorder)
         .expect("the shipped script must run");
 
+    println!("script result: {value}");
+    println!("tool calls: {recorder_calls:?}", recorder_calls = recorder.calls);
     assert_eq!(
         recorder.calls,
         vec![("search_text".to_owned(), json!({ "query": "sidebar", "limit": 5 }))],
