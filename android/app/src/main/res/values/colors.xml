@@ -6,4 +6,7 @@
     <color name="colorPrimary">#1F2937</color>
     <color name="colorPrimaryDark">#111827</color>
     <color name="colorAccent">#3B82F6</color>
+    <!-- Matches the Compose surface in LiveFeedActivity so the window behind
+         the first frame is the app background instead of black. -->
+    <color name="freehands_surface">#FF0B0E14</color>
 </resources>

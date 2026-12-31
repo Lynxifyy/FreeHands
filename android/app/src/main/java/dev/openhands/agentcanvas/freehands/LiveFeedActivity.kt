@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -92,7 +93,6 @@ class LiveFeedActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestNotificationPermissionIfNeeded()
 
         setContent {
             // The product is dark-only; a light Material theme here flashed
@@ -112,6 +112,10 @@ class LiveFeedActivity : ComponentActivity() {
                 }
             }
         }
+
+        // Asked after the first frame so a permission dialog can never race the
+        // composition and leave an empty window behind it.
+        window.decorView.post { requestNotificationPermissionIfNeeded() }
     }
 
     override fun onDestroy() {
@@ -203,9 +207,13 @@ private fun LiveFeedScreen(
             }
         }
 
+        // Capped and scrolled: a scrollable column measured without a height
+        // bound claims the whole screen, which starves the weighted preview box
+        // above it and leaves a black rectangle.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 320.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
         ) {

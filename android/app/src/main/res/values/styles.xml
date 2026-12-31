@@ -13,6 +13,10 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- A null window background paints the frame black whenever the
+             content has not drawn yet (or fails to), which is exactly the
+             "on-device agent is just a black screen" report. -->
+        <item name="android:windowBackground">@color/freehands_surface</item>
         <!-- Draw into the display cutout so the immersive shell has no notch
              strip; the web layer pads by the inset it reports. -->
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
