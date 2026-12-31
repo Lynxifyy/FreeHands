@@ -23,7 +23,9 @@ export function contentSecurityPolicy() {
     "object-src 'none'",
     "form-action 'self'",
     "frame-ancestors 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    // `wasm-unsafe-eval` permits WebAssembly compilation only — the Flutter
+    // build's CanvasKit renderer will not start without it. It is not `eval`.
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",

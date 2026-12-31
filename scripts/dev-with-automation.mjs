@@ -71,6 +71,7 @@ import {
   signalProcessTree,
 } from "./dev-process-utils.mjs";
 import { fileLog, stripAnsi } from "./logger.mjs";
+import { resolveStaticUiDir } from "./ui-dir.mjs";
 import {
   applySessionKeyPolicy,
   bindHostArgs,
@@ -1534,7 +1535,7 @@ async function main(options = {}) {
     staticModeOverride ??
     (args.dynamic ? false : args.static || defaultStaticMode);
   const staticDir =
-    staticDirOverride ?? args.staticDir ?? join(projectRoot, "build");
+    staticDirOverride ?? args.staticDir ?? resolveStaticUiDir(projectRoot);
 
   const modeLabel = useStaticMode && !args.backendOnly ? "(Static)" : "";
   const titleWithMode = modeLabel ? `${bannerTitle} ${modeLabel}` : bannerTitle;

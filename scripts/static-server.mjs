@@ -90,8 +90,14 @@ const ASSET_LIKE_EXTENSIONS = new Set([
   ".png",
   ".svg",
   ".ttf",
+  ".otf",
   ".txt",
   ".wav",
+  // Flutter's CanvasKit renderer is WebAssembly; without these the SPA
+  // fallback answers a wasm request with index.html and the app never boots.
+  ".wasm",
+  ".data",
+  ".symbols",
   ".webmanifest",
   ".webp",
   ".woff",

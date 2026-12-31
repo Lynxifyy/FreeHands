@@ -5,6 +5,7 @@
 - This repository is the OpenHands Agent Canvas React/TypeScript frontend.
 
 ## i18n workflow
+
 - After editing `src/i18n/translation.json`, run `npm run make-i18n` to
   regenerate `src/i18n/declaration.ts` (gitignored, auto-generated) and
   `scripts/check-translation-completeness.cjs` to confirm full locale coverage.
@@ -13,6 +14,7 @@
   `translations` map in the `useTranslation` vi.mock).
 
 ## Commit messages
+
 - The persistent shell can garble long multi-line `commit -m` bodies (echo
   loop corrupts the stored message). Use `git commit -F <file>` with a
   written temp file instead of `-m` for any non-trivial message.
@@ -27,12 +29,12 @@
 
 Before adding code, confirm that the change belongs in this repository.
 
-| Repository | Owns | Add code there when… |
-|---|---|---|
-| [`OpenHands/OpenHands`](https://github.com/OpenHands/OpenHands) | Agent Canvas UI, frontend state, backend selection, frontend service integration, and local-stack orchestration. | Changing UI, frontend state, or how Canvas consumes an existing API. |
+| Repository                                                                        | Owns                                                                                                                    | Add code there when…                                                                    |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [`OpenHands/OpenHands`](https://github.com/OpenHands/OpenHands)                   | Agent Canvas UI, frontend state, backend selection, frontend service integration, and local-stack orchestration.        | Changing UI, frontend state, or how Canvas consumes an existing API.                    |
 | [`OpenHands/software-agent-sdk`](https://github.com/OpenHands/software-agent-sdk) | Python SDK, Agent Server, agents/tools, conversations, events, canonical REST/WebSocket API, and `clients/typescript/`. | Adding or changing backend behavior, endpoints, wire contracts, or typed client access. |
-| [`OpenHands/extensions`](https://github.com/OpenHands/extensions) | Reusable public skills, automations, plugins, and integrations. | Adding or editing reusable extension content rather than Canvas behavior. |
-| [`OpenHands/automation`](https://github.com/OpenHands/automation) | Automation definitions, scheduling, webhooks, run history, and dispatch. | Changing when automations run or their scheduling/webhook lifecycle. |
+| [`OpenHands/extensions`](https://github.com/OpenHands/extensions)                 | Reusable public skills, automations, plugins, and integrations.                                                         | Adding or editing reusable extension content rather than Canvas behavior.               |
+| [`OpenHands/automation`](https://github.com/OpenHands/automation)                 | Automation definitions, scheduling, webhooks, run history, and dispatch.                                                | Changing when automations run or their scheduling/webhook lifecycle.                    |
 
 The normal dependency direction is Agent Server contract → TypeScript client → Agent Canvas. Do not reimplement Agent Server endpoints or contracts in Canvas.
 
@@ -52,17 +54,17 @@ The `HUMAN:` section in PR descriptions is reserved for human contributors only.
 
 Detailed contributor knowledge is split into skills so it loads only for relevant work. Invoke every applicable skill before changing that area; cross-cutting changes may require several skills.
 
-| Skill | Use for |
-|---|---|
-| [`telemetry-analytics`](.agents/skills/telemetry-analytics/SKILL.md) | PostHog, telemetry consent/identity, typed tracking events, Cloud funnel observability, and onboarding instrumentation. |
-| [`e2e-testing`](.agents/skills/e2e-testing/SKILL.md) | Live or mock-LLM Playwright suites, Docker E2E, E2E CI/reporting, artifacts, and failure diagnosis. |
-| [`frontend-api-contracts`](.agents/skills/frontend-api-contracts/SKILL.md) | `src/api`, typed Agent Server calls, Cloud/runtime transport, compatibility, backends, settings, secrets, auth, and conversation contracts. |
-| [`local-stack-runtime`](.agents/skills/local-stack-runtime/SKILL.md) | Dev launchers, runtime-services metadata, ingress, automation startup, process shutdown, centralized versions, and Docker. |
-| [`desktop-electron`](.agents/skills/desktop-electron/SKILL.md) | Electron startup, branding, packaging, bundled Node/uv, universal macOS builds, and desktop CI. |
-| [`frontend-development`](.agents/skills/frontend-development/SKILL.md) | React/UI work, i18n, named identifiers, MSW mock mode, lazy loading, bundle performance, and feature-specific UI invariants. |
-| [`pr-design-doc`](.agents/skills/pr-design-doc/SKILL.md) | Writing the PR design document stored in the PR body. |
-| [`release`](.agents/skills/release.md) | Cutting and verifying an `@openhands/agent-canvas` release. |
-| [`verify-openhands`](.agents/skills/verify-openhands/SKILL.md) | Driving the real app like a user with `control-openhands`, the feature map of every user-facing behavior, and creating or maintaining that map. |
+| Skill                                                                      | Use for                                                                                                                                         |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`telemetry-analytics`](.agents/skills/telemetry-analytics/SKILL.md)       | PostHog, telemetry consent/identity, typed tracking events, Cloud funnel observability, and onboarding instrumentation.                         |
+| [`e2e-testing`](.agents/skills/e2e-testing/SKILL.md)                       | Live or mock-LLM Playwright suites, Docker E2E, E2E CI/reporting, artifacts, and failure diagnosis.                                             |
+| [`frontend-api-contracts`](.agents/skills/frontend-api-contracts/SKILL.md) | `src/api`, typed Agent Server calls, Cloud/runtime transport, compatibility, backends, settings, secrets, auth, and conversation contracts.     |
+| [`local-stack-runtime`](.agents/skills/local-stack-runtime/SKILL.md)       | Dev launchers, runtime-services metadata, ingress, automation startup, process shutdown, centralized versions, and Docker.                      |
+| [`desktop-electron`](.agents/skills/desktop-electron/SKILL.md)             | Electron startup, branding, packaging, bundled Node/uv, universal macOS builds, and desktop CI.                                                 |
+| [`frontend-development`](.agents/skills/frontend-development/SKILL.md)     | React/UI work, i18n, named identifiers, MSW mock mode, lazy loading, bundle performance, and feature-specific UI invariants.                    |
+| [`pr-design-doc`](.agents/skills/pr-design-doc/SKILL.md)                   | Writing the PR design document stored in the PR body.                                                                                           |
+| [`release`](.agents/skills/release.md)                                     | Cutting and verifying an `@openhands/agent-canvas` release.                                                                                     |
+| [`verify-openhands`](.agents/skills/verify-openhands/SKILL.md)             | Driving the real app like a user with `control-openhands`, the feature map of every user-facing behavior, and creating or maintaining that map. |
 
 The detailed rules live in each skill's `references/guide.md`; do not copy them back into this file. Update the owning skill whenever an invariant changes.
 
@@ -85,6 +87,23 @@ Use the `e2e-testing` skill for suite selection and E2E-specific requirements.
 - Spec files live under `specs/`. Keep spec IDs stable and mark deprecated specs with strikethrough rather than renumbering them.
 - Tag implementation code and tests with `// @spec BM-002 — Short title` comments immediately above the relevant block so coverage remains grep-able.
 - Follow `.agents/skills/release.md` for release automation. Never hand-edit a release-please branch.
+
+## Flutter client
+
+The shipping UI is the Flutter app in `flutter/`; the React app in `src/` remains
+the fallback bundle. Both talk to the same agent-server contract, so API or
+contract changes belong in the SDK and must be mirrored in both clients.
+
+- Build with `npm run flutter:build`. It passes `--no-web-resources-cdn` because
+  the app's CSP blocks the `gstatic.com` CanvasKit the default build loads.
+- `scripts/ui-dir.mjs` decides which static bundle the dev stack, Electron and
+  packaged desktop app serve: the Flutter build when present, else `build/`.
+  `FREEHANDS_UI_DIR` overrides both.
+- `flutter/lib/platform/host_bridge*.dart` is the only place the app touches the
+  Capacitor shell. Keep the interface, the web implementation and the stub in
+  step; `flutter/test/host_bridge_web_test.dart` drives the real JS bridge.
+- The Flutter app must not need a third-party script or style origin, or the CSP
+  in `scripts/security-headers.mjs` and `deploy/cloud/Caddyfile` breaks it.
 
 ## DigitalOcean Managed Agents
 

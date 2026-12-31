@@ -33,8 +33,14 @@ describe("contentSecurityPolicy", () => {
   );
 
   it("never allows eval or third-party script origins", () => {
-    expect(directives.get("script-src")).not.toContain("unsafe-eval");
-    expect(directives.get("script-src")).toBe("'self' 'unsafe-inline'");
+    expect(directives.get("script-src")).not.toContain("'unsafe-eval'");
+    expect(directives.get("script-src")).toBe(
+      "'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+    );
+  });
+
+  it("permits WebAssembly compilation for the Flutter renderer", () => {
+    expect(directives.get("script-src")).toContain("'wasm-unsafe-eval'");
   });
 
   it("blocks plugin content, base rewriting and cross-origin form posts", () => {

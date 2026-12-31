@@ -41,6 +41,7 @@ import { join, resolve, dirname, delimiter } from "node:path";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { resolveStaticUiDir } from "./ui-dir.mjs";
 import process from "node:process";
 
 import { buildFrontend } from "./static-build.mjs";
@@ -451,7 +452,7 @@ function startStaticServer(config) {
     [
       staticServerScript,
       "--dir",
-      join(config.canvasPath, "build"),
+      resolveStaticUiDir(config.canvasPath),
       "--port",
       String(config.vitePort),
       ...bindHostArgs(config.bindHost),

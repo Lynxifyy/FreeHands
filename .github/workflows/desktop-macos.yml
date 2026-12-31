@@ -96,6 +96,12 @@ jobs:
         # the per-arch runtime download path for the runner's CPU).
         run: npm run build:desktop
 
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
       - name: Verify DMG output (${{ matrix.arch }})
         run: |
           ls -la dist-electron
@@ -176,6 +182,12 @@ jobs:
         # Universal build: downloads BOTH runtime arches into per-arch dirs
         # (resources/{bin,node}-{arm64,x64}/) and merges two Electron binaries.
         run: npm run build:desktop:universal
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
       - name: Verify DMG output
         run: |

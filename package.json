@@ -110,7 +110,7 @@
     "check:connected-repos": "node scripts/check-connected-repos.mjs",
     "build:app": "npm run make-i18n && react-router build",
     "app:icons": "python3 scripts/generate-app-icons.py",
-    "android:sync": "npm run build:app && npx cap sync android",
+    "android:sync": "npm run flutter:build && npx cap sync android",
     "android:open": "npx cap open android",
     "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "build:lib": "npm run make-i18n && react-router typegen && cross-env BUILD_LIB=true vite build && tsc -p tsconfig.lib.json",
@@ -118,12 +118,16 @@
     "example:acp-docker:env": "node scripts/gen-acp-docker-env.mjs",
     "predesktop": "node scripts/brand-dev-electron.mjs",
     "desktop": "npm run build:app && electron electron",
-    "build:desktop": "npm run build:app && node scripts/download-uv.mjs && node scripts/download-node.mjs && electron-builder --config electron-builder.config.mjs --publish never",
-    "build:desktop:universal": "npm run build:app && cross-env ELECTRON_ARCH=universal node scripts/download-uv.mjs && cross-env ELECTRON_ARCH=universal node scripts/download-node.mjs && cross-env ELECTRON_ARCH=universal electron-builder --config electron-builder.config.mjs --publish never",
+    "build:desktop": "npm run flutter:build && node scripts/download-uv.mjs && node scripts/download-node.mjs && electron-builder --config electron-builder.config.mjs --publish never",
+    "build:desktop:universal": "npm run flutter:build && cross-env ELECTRON_ARCH=universal node scripts/download-uv.mjs && cross-env ELECTRON_ARCH=universal node scripts/download-node.mjs && cross-env ELECTRON_ARCH=universal electron-builder --config electron-builder.config.mjs --publish never",
     "download-uv": "node scripts/download-uv.mjs",
     "download-node": "node scripts/download-node.mjs",
     "generate-icons": "node scripts/generate-icons.mjs",
-    "pages:app": "npm run build:app && node scripts/pages-build-app.mjs"
+    "pages:app": "npm run build:app && node scripts/pages-build-app.mjs",
+    "flutter:build": "cd flutter && flutter build web --release --no-web-resources-cdn",
+    "flutter:test": "cd flutter && flutter test",
+    "flutter:analyze": "cd flutter && dart analyze",
+    "android:sync:react": "npm run build:app && npx cap sync android"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx,js}": [

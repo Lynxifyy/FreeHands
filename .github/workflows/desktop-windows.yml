@@ -63,6 +63,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run build:desktop
 
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
       - name: Verify installer output
         shell: bash
         run: |

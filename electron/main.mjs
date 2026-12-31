@@ -51,7 +51,7 @@ import {
   shell,
 } from "electron";
 import { chmodSync, existsSync, renameSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -74,8 +74,25 @@ const __dirname = dirname(__filename);
 // app.getAppPath(), so the entry-point form doesn't affect them.
 
 const projectRoot = app.isPackaged ? __dirname : join(__dirname, "..");
-const buildDir = join(projectRoot, "build");
 const scriptsDir = join(projectRoot, "scripts");
+
+// The static frontend the stack serves. Packaged builds ship one bundle at
+// `build/` (electron-builder fills it from the Flutter output); in dev both
+// bundles can be on disk, so the Flutter build wins when it exists.
+// `FREEHANDS_UI_DIR` points the desktop app at any other static bundle.
+const packagedBuildDir = join(projectRoot, "build");
+const flutterBuildDir = join(projectRoot, "flutter", "build", "web");
+const uiDirOverride = process.env.FREEHANDS_UI_DIR?.trim();
+const buildDir = uiDirOverride
+  ? resolve(uiDirOverride)
+  : !app.isPackaged && existsSync(join(flutterBuildDir, "flutter_bootstrap.js"))
+    ? flutterBuildDir
+    : packagedBuildDir;
+
+// Flutter emits `flutter_bootstrap.js`; the React build does not. The Flutter
+// app needs the backend origin passed in because its WebView origin is not a
+// backend the way the desktop ingress proxy is.
+const isFlutterUi = existsSync(join(buildDir, "flutter_bootstrap.js"));
 
 // OpenHands raised-hands app icon, used as the BrowserWindow.icon option.
 // Windows gets the multi-size icon.ico (16→256, small sizes as classic BMP
@@ -460,7 +477,11 @@ function createMainWindow() {
   mainWin.on("enter-full-screen", sendFullScreenState);
   mainWin.on("leave-full-screen", sendFullScreenState);
 
-  mainWin.loadURL(appOrigin);
+  mainWin.loadURL(
+    isFlutterUi
+      ? `${appOrigin}/?server=${encodeURIComponent(appOrigin)}`
+      : appOrigin,
+  );
 
   mainWin.once("ready-to-show", () => {
     loadingWin?.destroy();
@@ -807,8 +828,7 @@ app.whenReady().then(async () => {
   );
   session.defaultSession.setPermissionCheckHandler(
     (_webContents, permission, requestingOrigin) =>
-      allowedPermissions.has(permission) &&
-      isLoopbackAppUrl(requestingOrigin),
+      allowedPermissions.has(permission) && isLoopbackAppUrl(requestingOrigin),
   );
 
   // Set the dock icon explicitly on macOS so `npm run desktop` shows the
@@ -892,10 +912,7 @@ app.whenReady().then(async () => {
     const errorTail = recentServiceErrors.length
       ? `\n\nRecent service errors:\n${recentServiceErrors.join("\n")}`
       : "";
-    dialog.showErrorBox(
-      "FreeHands failed to start",
-      summary + errorTail,
-    );
+    dialog.showErrorBox("FreeHands failed to start", summary + errorTail);
     app.quit();
   }
 });
