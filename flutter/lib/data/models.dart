@@ -77,7 +77,8 @@ class Conversation {
 
   /// `updated_at` is the sort key; fall back to creation then epoch so rows
   /// without timestamps stay stable instead of jumping around.
-  DateTime get sortTime => updatedAt ?? createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime get sortTime =>
+      updatedAt ?? createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 
   String get displayTitle {
     final trimmed = title?.trim();
@@ -145,8 +146,11 @@ class AgentEvent {
     };
     return AgentEvent(
       id: (json['id'] ?? json['event_id'] ?? '').toString(),
-      kind: (json['kind'] ?? json['type'] ?? json['event_type'] ?? 'Event').toString(),
-      source: (json['source'] ?? json['role'] ?? 'agent').toString().toLowerCase(),
+      kind: (json['kind'] ?? json['type'] ?? json['event_type'] ?? 'Event')
+          .toString(),
+      source: (json['source'] ?? json['role'] ?? 'agent')
+          .toString()
+          .toLowerCase(),
       text: text,
       timestamp: _parseTime(json['timestamp'] ?? json['created_at']),
     );

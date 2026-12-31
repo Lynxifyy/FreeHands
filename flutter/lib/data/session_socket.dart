@@ -12,10 +12,8 @@ import 'models.dart';
 /// message-bearing (heartbeats, acks, token deltas) are dropped rather than
 /// surfaced as blank bubbles.
 class SessionSocket {
-  SessionSocket(
-    Uri url, {
-    WebSocketChannel Function(Uri url)? connect,
-  }) : _channel = (connect ?? WebSocketChannel.connect)(url);
+  SessionSocket(Uri url, {WebSocketChannel Function(Uri url)? connect})
+    : _channel = (connect ?? WebSocketChannel.connect)(url);
 
   final WebSocketChannel _channel;
 
@@ -47,8 +45,9 @@ AgentEvent? parseFrame(String raw) {
   final inner = frame['event'];
   final payload = inner is Map ? inner.cast<String, dynamic>() : frame;
 
-  final kind = (payload['kind'] ?? payload['type'] ?? payload['event_type'] ?? '')
-      .toString();
+  final kind =
+      (payload['kind'] ?? payload['type'] ?? payload['event_type'] ?? '')
+          .toString();
   if (kind.isEmpty || !kind.toLowerCase().contains('message')) return null;
 
   final event = AgentEvent.fromJson(payload);

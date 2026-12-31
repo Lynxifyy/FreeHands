@@ -16,8 +16,7 @@ class FreeHandsScope extends InheritedNotifier<FreeHandsController> {
   }) : super(notifier: controller);
 
   static FreeHandsController of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<FreeHandsScope>();
+    final scope = context.dependOnInheritedWidgetOfExactType<FreeHandsScope>();
     assert(scope != null, 'FreeHandsScope is missing above this widget');
     return scope!.notifier!;
   }

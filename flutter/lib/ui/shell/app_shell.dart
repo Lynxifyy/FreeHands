@@ -127,22 +127,22 @@ class _AppShellState extends State<AppShell> {
 
     return switch (_tab) {
       ShellTab.chats => ConversationListScreen(
-          key: const ValueKey('chats'),
-          controller: widget.controller,
-          palette: palette,
-          onOpen: (conversation) => setState(() => _open = conversation),
-        ),
+        key: const ValueKey('chats'),
+        controller: widget.controller,
+        palette: palette,
+        onOpen: (conversation) => setState(() => _open = conversation),
+      ),
       ShellTab.themes => ThemePicker(
-          key: const ValueKey('themes'),
-          controller: widget.controller,
-        ),
+        key: const ValueKey('themes'),
+        controller: widget.controller,
+      ),
       ShellTab.connection => ConnectionScreen(
-          key: const ValueKey('connection'),
-          controller: widget.controller,
-          palette: palette,
-          initialBaseUrl: widget.initialBaseUrl,
-          initialSessionKey: widget.initialSessionKey,
-        ),
+        key: const ValueKey('connection'),
+        controller: widget.controller,
+        palette: palette,
+        initialBaseUrl: widget.initialBaseUrl,
+        initialSessionKey: widget.initialSessionKey,
+      ),
     };
   }
 }

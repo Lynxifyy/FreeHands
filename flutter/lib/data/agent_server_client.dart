@@ -29,8 +29,8 @@ class AgentServerClient {
     required String baseUrl,
     this.sessionApiKey,
     http.Client? httpClient,
-  })  : baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
-        _http = httpClient ?? http.Client();
+  }) : baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
+       _http = httpClient ?? http.Client();
 
   final String baseUrl;
   final String? sessionApiKey;
@@ -39,10 +39,10 @@ class AgentServerClient {
   String? _homeDir;
 
   Map<String, String> get _headers => {
-        if (sessionApiKey != null && sessionApiKey!.isNotEmpty)
-          'X-Session-API-Key': sessionApiKey!,
-        'Accept': 'application/json',
-      };
+    if (sessionApiKey != null && sessionApiKey!.isNotEmpty)
+      'X-Session-API-Key': sessionApiKey!,
+    'Accept': 'application/json',
+  };
 
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri.parse('$baseUrl$path').replace(queryParameters: query);
@@ -89,7 +89,10 @@ class AgentServerClient {
     final payload = await _send(
       'GET',
       '/api/v1/app-conversations/search',
-      query: {'limit': '$limit', if (query.trim().isNotEmpty) 'title__contains': query.trim()},
+      query: {
+        'limit': '$limit',
+        if (query.trim().isNotEmpty) 'title__contains': query.trim(),
+      },
     );
     return _conversationsFrom(payload);
   }
@@ -154,7 +157,8 @@ class AgentServerClient {
     final payload = await _send('GET', '/api/file/home');
     final home = switch (payload) {
       String value => value,
-      Map map => (map['home'] ?? map['home_dir'] ?? map['path'] ?? '').toString(),
+      Map map =>
+        (map['home'] ?? map['home_dir'] ?? map['path'] ?? '').toString(),
       _ => '',
     };
     _homeDir = home;

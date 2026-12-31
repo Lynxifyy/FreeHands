@@ -34,8 +34,7 @@ class _ConversationCardState extends State<ConversationCard> {
     final palette = widget.palette;
     final conversation = widget.conversation;
     final active = conversation.status.isActive;
-    final borderColor =
-        widget.selected ? palette.primary : palette.stop(800);
+    final borderColor = widget.selected ? palette.primary : palette.stop(800);
     final surface = widget.selected ? palette.stop(900) : palette.stop(925);
 
     return MouseRegion(
@@ -70,8 +69,8 @@ class _ConversationCardState extends State<ConversationCard> {
                       color: active
                           ? palette.primary
                           : widget.selected
-                              ? palette.accent
-                              : Colors.transparent,
+                          ? palette.accent
+                          : Colors.transparent,
                     ),
                     Expanded(
                       child: Padding(
@@ -203,8 +202,8 @@ class _StatusDotState extends State<_StatusDot>
   @override
   Widget build(BuildContext context) {
     final color = switch (widget.status) {
-      ExecutionStatus.running || ExecutionStatus.waitingForConfirmation =>
-        widget.palette.primary,
+      ExecutionStatus.running ||
+      ExecutionStatus.waitingForConfirmation => widget.palette.primary,
       ExecutionStatus.error => widget.palette.destructive,
       ExecutionStatus.paused => widget.palette.accent,
       _ => widget.palette.stop(500),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app_controller.dart';
+import '../../platform/host_bridge.dart';
 import '../../theme/freehands_palette.dart';
 
 /// Agent-server connection settings.
@@ -24,10 +25,12 @@ class ConnectionScreen extends StatefulWidget {
 }
 
 class _ConnectionScreenState extends State<ConnectionScreen> {
-  late final TextEditingController _baseUrl =
-      TextEditingController(text: widget.initialBaseUrl);
-  late final TextEditingController _sessionKey =
-      TextEditingController(text: widget.initialSessionKey);
+  late final TextEditingController _baseUrl = TextEditingController(
+    text: widget.initialBaseUrl,
+  );
+  late final TextEditingController _sessionKey = TextEditingController(
+    text: widget.initialSessionKey,
+  );
 
   @override
   void dispose() {
@@ -92,12 +95,93 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerLeft,
-          child: ShadButton(
-            onPressed: _connect,
-            child: const Text('Connect'),
-          ),
+          child: ShadButton(onPressed: _connect, child: const Text('Connect')),
         ),
+        if (HostBridge.canStartOnDeviceAgent) ...[
+          const SizedBox(height: 28),
+          _OnDeviceCard(palette: palette),
+        ],
       ],
+    );
+  }
+}
+
+/// Entry point to the shell's native on-device agent.
+///
+/// That agent runs on the phone itself (local model, accessibility dispatcher,
+/// live feed) instead of on an agent server, so it is a separate screen rather
+/// than a backend the connection form can point at.
+class _OnDeviceCard extends StatefulWidget {
+  const _OnDeviceCard({required this.palette});
+
+  final FreeHandsPalette palette;
+
+  @override
+  State<_OnDeviceCard> createState() => _OnDeviceCardState();
+}
+
+class _OnDeviceCardState extends State<_OnDeviceCard> {
+  int? _budgetMb;
+
+  @override
+  void initState() {
+    super.initState();
+    HostBridge.onDeviceMemoryBudgetMb().then((budget) {
+      if (mounted) setState(() => _budgetMb = budget);
+    });
+  }
+
+  Future<void> _start() async {
+    try {
+      await HostBridge.startOnDeviceAgent();
+    } catch (error) {
+      if (!mounted) return;
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Could not start the on-device agent'),
+          description: Text('$error'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.stop(800)),
+        color: palette.stop(900).withValues(alpha: 0.4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'On-device agent',
+            style: TextStyle(
+              color: palette.stop(50),
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _budgetMb == null
+                ? 'Runs the model, accessibility dispatcher and live feed on '
+                      'this device. No agent server required.'
+                : 'Runs the model, accessibility dispatcher and live feed on '
+                      'this device, using up to $_budgetMb MB of RAM.',
+            style: TextStyle(color: palette.stop(400), fontSize: 12),
+          ),
+          const SizedBox(height: 12),
+          ShadButton.outline(
+            onPressed: _start,
+            child: const Text('Start on-device agent'),
+          ),
+        ],
+      ),
     );
   }
 }

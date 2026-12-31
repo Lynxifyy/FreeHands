@@ -11,7 +11,7 @@ import 'theme/palettes.dart';
 /// [selectPalette], and [conversations] only by [refresh].
 class FreeHandsController extends ChangeNotifier {
   FreeHandsController({AgentServerClient? client, String? themeId})
-      : _palette = paletteById(themeId) {
+    : _palette = paletteById(themeId) {
     _client = client;
   }
 

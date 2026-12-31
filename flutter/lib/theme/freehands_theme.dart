@@ -40,16 +40,17 @@ ShadThemeData shadThemeFor(FreeHandsPalette palette) {
 /// progress indicators) and for the animated theme transition.
 ThemeData materialThemeFor(FreeHandsPalette palette) {
   final base = palette.isLight ? ThemeData.light() : ThemeData.dark();
-  final scheme = ColorScheme.fromSeed(
-    seedColor: palette.primary,
-    brightness: palette.brightness,
-  ).copyWith(
-    surface: palette.stop(950),
-    onSurface: palette.stop(100),
-    primary: palette.primary,
-    onPrimary: palette.primaryForeground,
-    error: palette.destructive,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: palette.primary,
+        brightness: palette.brightness,
+      ).copyWith(
+        surface: palette.stop(950),
+        onSurface: palette.stop(100),
+        primary: palette.primary,
+        onPrimary: palette.primaryForeground,
+        error: palette.destructive,
+      );
 
   return base.copyWith(
     colorScheme: scheme,

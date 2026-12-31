@@ -40,7 +40,9 @@ class _IconActionState extends State<IconAction> {
     final background = widget.filled
         ? palette.primary
         : palette.stop(900).withValues(alpha: 0.6);
-    final foreground = widget.filled ? palette.primaryForeground : palette.stop(100);
+    final foreground = widget.filled
+        ? palette.primaryForeground
+        : palette.stop(100);
 
     final button = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,

@@ -8,8 +8,12 @@ Conversation _conversation(
   int updatedMinutesAgo = 0,
   String? workspace = 'workspace/project/alpha',
 }) {
-  final updated = DateTime(2026, 12, 31, 12)
-      .subtract(Duration(minutes: updatedMinutesAgo));
+  final updated = DateTime(
+    2026,
+    12,
+    31,
+    12,
+  ).subtract(Duration(minutes: updatedMinutesAgo));
   return Conversation(
     id: id,
     title: id,
@@ -51,10 +55,10 @@ void main() {
       final older = _conversation('older', updatedMinutesAgo: 30);
       final newer = _conversation('newer', updatedMinutesAgo: 2);
 
-      expect(
-        sortConversations([older, newer]).map((c) => c.id),
-        ['newer', 'older'],
-      );
+      expect(sortConversations([older, newer]).map((c) => c.id), [
+        'newer',
+        'older',
+      ]);
     });
 
     test('keeps recency order when runningFirst is off', () {
@@ -66,8 +70,10 @@ void main() {
       final idle = _conversation('idle', updatedMinutesAgo: 1);
 
       expect(
-        sortConversations([running, idle], runningFirst: false)
-            .map((c) => c.id),
+        sortConversations([
+          running,
+          idle,
+        ], runningFirst: false).map((c) => c.id),
         ['idle', 'running'],
       );
     });

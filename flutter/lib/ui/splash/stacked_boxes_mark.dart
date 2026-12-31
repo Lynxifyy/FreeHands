@@ -56,7 +56,12 @@ class _MarkPainter extends CustomPainter {
   final bool caretVisible;
 
   /// One cube as three closed faces, in the unit box of the canvas.
-  List<Path> _cube(Offset center, double halfWidth, double depth, double height) {
+  List<Path> _cube(
+    Offset center,
+    double halfWidth,
+    double depth,
+    double height,
+  ) {
     final top = center.translate(0, -depth);
     final right = center.translate(halfWidth, 0);
     final bottom = center.translate(0, depth);

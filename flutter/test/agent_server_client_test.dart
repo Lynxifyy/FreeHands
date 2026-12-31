@@ -36,8 +36,10 @@ void main() {
         bytes: utf8.encode('hello'),
       );
 
-      expect(uploaded.destinationPath,
-          '/home/agent/workspace/project/conv-1/notes.txt');
+      expect(
+        uploaded.destinationPath,
+        '/home/agent/workspace/project/conv-1/notes.txt',
+      );
       expect(seenPaths, ['/home/agent/workspace/project/conv-1/notes.txt']);
     });
 
@@ -65,7 +67,9 @@ void main() {
           return http.Response(jsonEncode({'home': '/home/agent'}), 200);
         }
         return http.Response(
-          jsonEncode({'detail': 'path must be inside the conversation workspace'}),
+          jsonEncode({
+            'detail': 'path must be inside the conversation workspace',
+          }),
           422,
         );
       });
@@ -80,7 +84,11 @@ void main() {
         throwsA(
           isA<AgentServerException>()
               .having((e) => e.statusCode, 'statusCode', 422)
-              .having((e) => e.body, 'body', contains('conversation workspace')),
+              .having(
+                (e) => e.body,
+                'body',
+                contains('conversation workspace'),
+              ),
         ),
       );
     });
@@ -95,9 +103,8 @@ void main() {
 
   group('sessionSocketUrl', () {
     test('uses ws for http and carries the session key', () {
-      final url = _client(
-        (request) async => http.Response('{}', 200),
-      ).sessionSocketUrl('conv-1');
+      final url = _client((request) async => http.Response('{}', 200))
+          .sessionSocketUrl('conv-1');
 
       expect(url.scheme, 'ws');
       expect(url.host, 'localhost');

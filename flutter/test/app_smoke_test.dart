@@ -20,7 +20,9 @@ void main() {
     expect(find.text('No agent server connected'), findsOneWidget);
   });
 
-  testWidgets('splash hands over to the shell when it finishes', (tester) async {
+  testWidgets('splash hands over to the shell when it finishes', (
+    tester,
+  ) async {
     final controller = FreeHandsController();
     addTearDown(controller.dispose);
 
