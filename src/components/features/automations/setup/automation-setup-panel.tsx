@@ -76,6 +76,16 @@ import {
 } from "#/utils/form-control-classes";
 import { Divider } from "#/ui/divider";
 import { cn } from "#/utils/utils";
+import {
+  DEFAULT_CUSTOM_SCHEDULE,
+  DEFAULT_EVENT_KEY,
+  DEFAULT_TIME,
+  FREQUENCIES,
+  defaultScheduleDateTimeLocal,
+  eventKeyPayload,
+  toCron,
+  type Frequency,
+} from "./automation-schedule";
 import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
 import {
   invalidateConversationQueries,
@@ -114,12 +124,9 @@ import {
 import { setupDraftFromAutomation } from "#/utils/automation-edit-draft";
 
 const DEFAULT_TIMEZONE = "America/New_York";
-const DEFAULT_TIME = "09:00";
-const DEFAULT_CUSTOM_SCHEDULE = "0 9 * * *";
 const DEFAULT_EVENT_SOURCE = "github";
 /** Used when the deployment has not advertised its event sources yet. */
 const FALLBACK_EVENT_SOURCES = ["github", "gitlab", "slack", "linear", "jira"];
-const DEFAULT_EVENT_KEY = "issue_comment.created";
 const DEFAULT_CUSTOM_ENTRYPOINT = "python3 main.py";
 const MAIN_PY_FILENAME = "main.py";
 const DEFAULT_CUSTOM_SETUP_SCRIPT_PATH = "setup.sh";
@@ -136,14 +143,6 @@ const PREFLIGHT_TARBALL_PATH =
 export const AGENT_FIELD_STREAM_CHARACTER_DELAY_MS = 12;
 export const AGENT_FIELD_STREAM_SETTLE_DELAY_MS = 160;
 
-const FREQUENCIES = [
-  "once",
-  "hourly",
-  "daily",
-  "weekdays",
-  "weekly",
-  "custom",
-] as const;
 const TIMEZONE_OPTIONS = [
   "America/New_York",
   "America/Chicago",
@@ -232,7 +231,6 @@ export function parseAutomationSetupRepositories(value: string): string[] {
     });
 }
 
-type Frequency = (typeof FREQUENCIES)[number];
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
 
 interface AutomationSetupPanelProps {
@@ -260,75 +258,6 @@ function deriveName(prompt: string): string {
     .trim();
   const name = titleCase(withoutLead || prompt);
   return name || "New Automation";
-}
-
-function defaultScheduleDateTimeLocal(): string {
-  const date = new Date();
-  date.setSeconds(0, 0);
-  date.setMinutes(0);
-  date.setHours(date.getHours() + 1);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hour = String(date.getHours()).padStart(2, "0");
-  const minute = String(date.getMinutes()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}T${hour}:${minute}`;
-}
-
-function onceCron(scheduleDateTime: string): string {
-  const match = scheduleDateTime.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/,
-  );
-  if (!match) return DEFAULT_CUSTOM_SCHEDULE;
-  const minute = Number(match[5]);
-  const hour = Number(match[4]);
-  const day = Number(match[3]);
-  const month = Number(match[2]);
-  return `${minute} ${hour} ${day} ${month} *`;
-}
-
-function eventKeyPayload(value: string): string | string[] {
-  const keys = value
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length <= 1) return keys[0] ?? DEFAULT_EVENT_KEY;
-  return keys;
-}
-
-function cronWeekday(weekday: string): number {
-  const value = Number(weekday);
-  if (!Number.isInteger(value) || value < 0 || value > 6) return 1;
-  return value;
-}
-
-function toCron(
-  time: string,
-  frequency: Frequency,
-  customSchedule: string,
-  scheduleDateTime: string,
-  weekday: string,
-): string {
-  if (frequency === "custom") return customSchedule || DEFAULT_CUSTOM_SCHEDULE;
-  if (frequency === "once") return onceCron(scheduleDateTime);
-  if (frequency === "hourly") return "0 * * * *";
-
-  const match = /^(\d{1,2}):(\d{2})$/.exec(time);
-  const hour = match ? Number(match[1]) : NaN;
-  const minute = match ? Number(match[2]) : NaN;
-  if (
-    !Number.isInteger(hour) ||
-    !Number.isInteger(minute) ||
-    hour < 0 ||
-    hour > 23 ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    return DEFAULT_CUSTOM_SCHEDULE;
-  }
-  const cronTime = `${minute} ${hour}`;
-  if (frequency === "weekdays") return `${cronTime} * * 1-5`;
-  if (frequency === "weekly") return `${cronTime} * * ${cronWeekday(weekday)}`;
-  return `${cronTime} * * *`;
 }
 
 function buildStarterPython(prompt: string): string {
