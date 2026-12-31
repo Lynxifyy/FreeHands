@@ -35,7 +35,9 @@ async function waitForPort(port: number, timeoutMs = 15_000): Promise<void> {
     const open = await new Promise<boolean>((resolve) => {
       const socket = createServer();
       socket.on("error", () => resolve(true));
-      socket.listen(port, "127.0.0.1", () => socket.close(() => resolve(false)));
+      socket.listen(port, "127.0.0.1", () =>
+        socket.close(() => resolve(false)),
+      );
     });
     if (open) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -105,8 +107,11 @@ describe.skipIf(!AVAILABLE)("Oli page over the live oli-core bridge", () => {
       { timeout: 60_000 },
     );
     const transcript = screen.getByTestId("oli-transcript").textContent ?? "";
-    // eslint-disable-next-line no-console
-    console.log("LIVE TRANSCRIPT:", transcript.replace(/\s+/g, " ").slice(0, 700));
+
+    console.log(
+      "LIVE TRANSCRIPT:",
+      transcript.replace(/\s+/g, " ").slice(0, 700),
+    );
     expect(transcript).toMatch(/search_text|find_files/);
     expect(transcript).toMatch(/sidebar-rail-body/);
     expect(screen.getByTestId("oli-status-strip")).toHaveAttribute(
