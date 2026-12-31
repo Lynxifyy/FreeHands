@@ -8,6 +8,7 @@ import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
 import { SlashCommandItem } from "#/hooks/chat/use-slash-command";
 import { insertTextAtCaret } from "../utils/chat-input.utils";
+import { useKeyboardOffset } from "#/hooks/use-keyboard-offset";
 
 interface ChatInputContainerProps {
   chatContainerRef: React.RefObject<HTMLDivElement | null>;
@@ -65,14 +66,18 @@ export function ChatInputContainer({
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
   );
+  const keyboardOffset = useKeyboardOffset();
 
   return (
     <div
       className={cn(
-        "composer-aurora w-full",
+        "composer-aurora w-full transition-[margin-bottom] duration-150 ease-out",
         conversationMode === "plan" &&
           "outline outline-2 outline-offset-2 outline-[#597FF4]",
       )}
+      style={{
+        marginBottom: keyboardOffset > 0 ? `${keyboardOffset}px` : undefined,
+      }}
     >
       <div
         ref={chatContainerRef}

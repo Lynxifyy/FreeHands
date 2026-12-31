@@ -2,17 +2,16 @@ import { useTranslation } from "react-i18next";
 import { TextShimmer } from "#/components/shared/text-shimmer";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
-import { OliRobotHead } from "#/components/features/chat/oli-robot-head";
-import { ThinkingOrb } from "#/components/features/chat/thinking-orb";
+import { TerminalBoxesLoader } from "#/components/shared/terminal-boxes-loader";
 
 type ConversationLoadingProps = {
   className?: string;
 };
 
 /**
- * Opening a conversation shows Oli thinking rather than a generic spinner: the
- * same animated marks the live-activity chip uses, so a new chat reads as the
- * agent waking up instead of a stalled page.
+ * Opening a conversation displays a monochrome terminal-style animation of the
+ * three stacked 3D boxes splitting apart, orbiting in a ring with motion
+ * trails, and bouncing back together above a monospace status prompt.
  */
 export function ConversationLoading({ className }: ConversationLoadingProps) {
   const { t } = useTranslation("openhands");
@@ -20,23 +19,20 @@ export function ConversationLoading({ className }: ConversationLoadingProps) {
   return (
     <div
       className={cn(
-        "bg-surface flex h-full w-full flex-col items-center justify-center gap-2.5",
+        "bg-surface flex h-full w-full flex-col items-center justify-center gap-3",
         className,
       )}
     >
-      <div className="flex items-center gap-1.5" aria-hidden>
-        <ThinkingOrb size={20} />
-        <OliRobotHead status="thinking" size={20} />
-      </div>
+      <TerminalBoxesLoader size={64} />
       <TextShimmer
         as="p"
         role="status"
         aria-live="polite"
-        className="block w-full text-center text-sm font-normal leading-5"
-        duration={0.7}
+        className="block w-full text-center font-mono text-xs font-medium tracking-wide leading-5"
+        duration={0.9}
         spread={2}
       >
-        {t(I18nKey.HOME$LOADING)}
+        {`> ${t(I18nKey.HOME$LOADING)}`}
       </TextShimmer>
     </div>
   );

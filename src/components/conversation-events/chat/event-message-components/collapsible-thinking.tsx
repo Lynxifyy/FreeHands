@@ -4,7 +4,7 @@ import ArrowDown from "#/icons/angle-down-solid.svg?react";
 import ArrowUp from "#/icons/angle-up-solid.svg?react";
 import { I18nKey } from "#/i18n/declaration";
 import { MarkdownRenderer } from "../../../features/markdown/markdown-renderer";
-import { ThinkingOrb } from "../../../features/chat/thinking-orb";
+import { TerminalBoxesLoader } from "../../../shared/terminal-boxes-loader";
 
 interface CollapsibleThinkingProps {
   /** The thinking / reasoning content to display when expanded. */
@@ -24,12 +24,8 @@ function firstLine(content: string): string {
 
 /**
  * Renders agent thinking or extended reasoning content inside a collapsible
- * section.  Collapsed by default so the chat stays compact — especially
- * useful when the thinking language differs from the conversation language.
- *
- * Collapsed, it shows the FreeHands thinking orb, the label, and a one-line
- * preview of the reasoning so the user can follow the agent's direction
- * without expanding it.
+ * terminal-timeline section with a visible connector line leading to the next
+ * thought or action so reasoning steps never stack silently.
  */
 export function CollapsibleThinking({ content }: CollapsibleThinkingProps) {
   const { t } = useTranslation("openhands");
@@ -44,9 +40,20 @@ export function CollapsibleThinking({ content }: CollapsibleThinkingProps) {
 
   return (
     <div
-      className="my-1 w-full py-1 text-sm"
+      className="relative my-1 w-full py-1 pl-5 text-sm"
       data-testid="collapsible-thinking"
     >
+      {/* Vertical terminal timeline connector line to next thought/action */}
+      <span
+        aria-hidden="true"
+        data-testid="thinking-connector-line"
+        className="pointer-events-none absolute left-[7px] top-4 -bottom-2 w-px bg-white/25"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-[4px] top-[11px] h-[7px] w-[7px] rounded-full border border-white/60 bg-[#0a0a0a]"
+      />
+
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
@@ -57,14 +64,14 @@ export function CollapsibleThinking({ content }: CollapsibleThinkingProps) {
         data-testid="collapsible-thinking-toggle"
         className="w-full flex items-center gap-2 text-left cursor-pointer"
       >
-        <Chevron className="h-4 w-4 fill-muted flex-shrink-0" />
-        <ThinkingOrb size={16} className="flex-shrink-0" />
-        <span className="font-normal text-muted">
-          {t(I18nKey.THINKING$TITLE)}
+        <Chevron className="h-3.5 w-3.5 fill-muted flex-shrink-0" />
+        <TerminalBoxesLoader size={16} className="flex-shrink-0" />
+        <span className="font-mono text-xs font-medium text-muted">
+          {`> ${t(I18nKey.THINKING$TITLE)}`}
         </span>
         {!expanded && preview ? (
           <span
-            className="min-w-0 flex-1 truncate text-xs text-muted/80"
+            className="min-w-0 flex-1 truncate font-mono text-xs text-muted/80"
             data-testid="collapsible-thinking-preview"
           >
             {preview}
@@ -73,7 +80,10 @@ export function CollapsibleThinking({ content }: CollapsibleThinkingProps) {
       </button>
 
       {expanded && (
-        <div className="mt-1.5 pl-6" data-testid="collapsible-thinking-content">
+        <div
+          className="mt-1.5 border-l border-white/15 pl-4 font-mono text-xs"
+          data-testid="collapsible-thinking-content"
+        >
           <MarkdownRenderer>{content}</MarkdownRenderer>
         </div>
       )}

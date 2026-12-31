@@ -17,10 +17,11 @@ describe("CollapsibleThinking", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the FreeHands thinking orb next to the label", () => {
+  it("shows the terminal boxes loader next to the label", () => {
     render(<CollapsibleThinking content="Reasoning here" />);
 
-    expect(screen.getByTestId("thinking-orb")).toBeInTheDocument();
+    expect(screen.getByTestId("terminal-boxes-loader")).toBeInTheDocument();
+    expect(screen.getByTestId("thinking-connector-line")).toBeInTheDocument();
   });
 
   it("previews the first non-empty line while collapsed", () => {

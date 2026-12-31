@@ -9,7 +9,7 @@ describe("ConversationLoading", () => {
     // Arrange & Act
     render(<ConversationLoading />);
 
-    // Assert — the loading status text is surfaced to the user
-    expect(screen.getByText("HOME$LOADING")).toBeInTheDocument();
+    // Assert — the loading status is surfaced with the terminal prompt prefix
+    expect(screen.getByText(/^> HOME\$LOADING$/)).toBeInTheDocument();
   });
 });

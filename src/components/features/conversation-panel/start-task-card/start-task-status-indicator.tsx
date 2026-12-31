@@ -3,15 +3,16 @@ import { useTranslation } from "react-i18next";
 import type { AppConversationStartTaskStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { cn } from "#/utils/utils";
 import { getTaskStatusI18nKey } from "#/utils/status";
+import { TerminalBoxesLoader } from "#/components/shared/terminal-boxes-loader";
 
 interface StartTaskStatusIndicatorProps {
   taskStatus: AppConversationStartTaskStatus;
 }
 
 /**
- * A compact play badge instead of a flat status dot. In-progress states use an
- * animated gradient that shifts colour smoothly; READY/ERROR settle into a
- * static colour so the terminal state reads instantly.
+ * Active startup states show the monochrome terminal 3-box split/orbit/bounce
+ * loader inside a dark terminal badge; READY/ERROR settle into static semantic
+ * colors so the terminal state reads immediately.
  */
 export function StartTaskStatusIndicator({
   taskStatus,
@@ -37,18 +38,19 @@ export function StartTaskStatusIndicator({
           "border-status-success/50 bg-status-success/15 text-status-success",
         isError &&
           "border-status-error/50 bg-status-error/15 text-status-error",
-        isActive && "status-play-gradient border-white/25 text-white",
+        isActive && "border-white/25 bg-[#0a0a0a] text-white",
       )}
     >
-      <Play
-        className={cn(
-          "size-3 translate-x-px",
-          isActive && "animate-[status-play-pulse_1.6s_ease-in-out_infinite]",
-        )}
-        fill="currentColor"
-        strokeWidth={0}
-        aria-hidden
-      />
+      {isActive ? (
+        <TerminalBoxesLoader size={18} testId="start-task-terminal-loader" />
+      ) : (
+        <Play
+          className="size-3 translate-x-px"
+          fill="currentColor"
+          strokeWidth={0}
+          aria-hidden
+        />
+      )}
     </span>
   );
 }

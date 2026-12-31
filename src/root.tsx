@@ -39,7 +39,7 @@ import {
   useBackendsHealth,
 } from "#/hooks/query/use-backends-health";
 import { TOAST_OPTIONS } from "#/utils/custom-toast-handlers";
-import { LoadingSpinner } from "#/components/shared/loading-spinner";
+import { TerminalSplashScreen } from "#/components/shared/terminal-splash-screen";
 import { useConfig } from "#/hooks/query/use-config";
 import { useRestoreMarsTunnels } from "#/hooks/use-mars-tunnel-backend";
 import { QUERY_KEYS } from "#/hooks/query/query-keys";
@@ -98,7 +98,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta
           name="viewport"
-          content="width=device-width, initial-scale=1, viewport-fit=cover"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
         />
         <Meta />
         <Links />
@@ -121,15 +121,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 function AgentServerBootstrapLoading() {
-  return (
-    <main className="min-h-screen bg-canvas-base px-6 py-10 text-contrast">
-      <div className="mx-auto flex min-h-screen max-w-6xl items-center justify-center">
-        <div className="rounded-3xl border border-contrast/10 bg-canvas-base/80 px-8 py-10 shadow-2xl">
-          <LoadingSpinner size="large" />
-        </div>
-      </div>
-    </main>
-  );
+  return <TerminalSplashScreen />;
 }
 
 /**

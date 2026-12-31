@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { StartTaskStatusIndicator } from "#/components/features/conversation-panel/start-task-card/start-task-status-indicator";
 
 describe("StartTaskStatusIndicator", () => {
-  it("renders an in-progress play badge with the animated gradient", () => {
+  it("renders the terminal loader while the task is starting", () => {
     render(<StartTaskStatusIndicator taskStatus="STARTING_CONVERSATION" />);
 
     const indicator = screen.getByTestId("start-task-status-indicator");
     expect(indicator).toHaveAttribute("data-status", "STARTING_CONVERSATION");
-    expect(indicator.className).toContain("status-play-gradient");
+    expect(
+      screen.getByTestId("start-task-terminal-loader"),
+    ).toBeInTheDocument();
   });
 
   it("settles READY and ERROR into static colours", () => {

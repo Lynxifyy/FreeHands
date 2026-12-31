@@ -970,3 +970,96 @@ button.extension-module-card-interactive {
     letter-spacing: -0.005em;
   }
 }
+
+/* Terminal-style 3-box startup/thinking/status loader: split into a ring,
+   orbit 360° with fading trails, then bounce and snap back together. */
+@keyframes terminal-boxes-ring-spin {
+  0%,
+  22% {
+    transform: rotate(0deg);
+  }
+  72% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes terminal-boxes-trail {
+  0%,
+  16% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+  28%,
+  66% {
+    opacity: 1;
+    stroke-dashoffset: -48;
+  }
+  78%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -72;
+  }
+}
+
+@keyframes terminal-box-split-top {
+  0%,
+  10% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  24%,
+  70% {
+    transform: translate(0px, -14px) scale(0.84);
+  }
+  82% {
+    transform: translate(0px, 4px) scale(1.06);
+  }
+  91% {
+    transform: translate(0px, -2px) scale(0.97);
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+}
+
+@keyframes terminal-box-split-left {
+  0%,
+  10% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  24%,
+  70% {
+    transform: translate(-10px, 6px) scale(0.84);
+  }
+  82% {
+    transform: translate(3px, -2px) scale(1.06);
+  }
+  91% {
+    transform: translate(-1.5px, 1px) scale(0.97);
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+}
+
+@keyframes terminal-box-split-right {
+  0%,
+  10% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  24%,
+  70% {
+    transform: translate(10px, 6px) scale(0.84);
+  }
+  82% {
+    transform: translate(-3px, -2px) scale(1.06);
+  }
+  91% {
+    transform: translate(1.5px, 1px) scale(0.97);
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+}

@@ -101,102 +101,59 @@ beforeEach(() => {
 });
 
 describe("TypingIndicator status", () => {
-  it("names a DeepSeek model while it is thinking", () => {
-    render(<TypingIndicator events={[]} model={RECOMMENDED_DEEPSEEK_MODEL} />);
-
-    expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
-      I18nKey.ACTION_MESSAGE$MODEL_THINKING,
+  it("shows the agent thinking label for any model", () => {
+    const { unmount } = render(
+      <TypingIndicator events={[]} model={RECOMMENDED_DEEPSEEK_MODEL} />,
     );
-    expect(t).toHaveBeenCalledWith(I18nKey.ACTION_MESSAGE$MODEL_THINKING, {
-      model: "DeepSeek V4.1 Flash",
-    });
-    expect(screen.queryByTestId("oli-robot-head")).not.toBeInTheDocument();
-  });
-
-  it("keeps the generic copy for a non-DeepSeek model", () => {
-    render(<TypingIndicator events={[]} model="openai/gpt-5.6-sol" />);
 
     expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
-      "ACTION_MESSAGE$THINK",
+      I18nKey.THINKING$AGENT_WORKING,
+    );
+    expect(t).toHaveBeenCalledWith(I18nKey.THINKING$AGENT_WORKING);
+    expect(screen.queryByTestId("oli-robot-head")).not.toBeInTheDocument();
+    unmount();
+
+    // The chip no longer names the model, so a different one reads the same.
+    render(<TypingIndicator events={[]} model="openai/gpt-5.6-sol" />);
+    expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
+      I18nKey.THINKING$AGENT_WORKING,
     );
     expect(t).not.toHaveBeenCalledWith(
       I18nKey.ACTION_MESSAGE$MODEL_THINKING,
       expect.anything(),
     );
+  });
+
+  it("keeps the label and the loader while Oli helps", () => {
+    render(<TypingIndicator events={[taskAction("1", "oli")]} />);
+
+    expect(screen.getByTestId("live-activity-chip")).toHaveAttribute(
+      "data-oli-active",
+      "thinking",
+    );
+    expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
+      I18nKey.THINKING$AGENT_WORKING,
+    );
+    // The chip is a terminal loader now, not the Oli robot head.
+    expect(screen.getByTestId("terminal-boxes-loader")).toBeInTheDocument();
     expect(screen.queryByTestId("oli-robot-head")).not.toBeInTheDocument();
   });
 
-  it("shows Oli's blue head and the combined status while Oli helps", () => {
-    render(
-      <TypingIndicator
-        events={[taskAction("1", "oli")]}
-        model={RECOMMENDED_DEEPSEEK_MODEL}
-      />,
-    );
-
-    expect(screen.getByTestId("oli-robot-head")).toHaveAttribute(
-      "data-oli-status",
-      "thinking",
-    );
-    // Both heads are visible together.
-    expect(screen.getByTestId("thinking-orb")).toBeInTheDocument();
-    expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
-      I18nKey.THINKING$OLI_AND_MODEL,
-    );
-    expect(t).toHaveBeenCalledWith(I18nKey.THINKING$OLI_AND_MODEL, {
-      model: "DeepSeek V4.1 Flash",
-    });
-  });
-
-  it("names the agent when Oli helps a non-DeepSeek model", () => {
-    render(
-      <TypingIndicator
-        events={[taskAction("1", "oli")]}
-        model="openai/gpt-5.6-sol"
-      />,
-    );
-
-    expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
-      I18nKey.THINKING$OLI_AND_AGENT,
-    );
-  });
-
-  it("drops the Oli head once the delegation resolves", () => {
+  it("keeps the label once the delegation resolves", () => {
     const delegation = taskAction("1", "oli");
 
     render(
       <TypingIndicator
         events={[delegation, taskObservation("2", delegation)]}
-        model={RECOMMENDED_DEEPSEEK_MODEL}
       />,
     );
 
-    expect(screen.queryByTestId("oli-robot-head")).not.toBeInTheDocument();
-    expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
-      I18nKey.ACTION_MESSAGE$MODEL_THINKING,
+    expect(screen.getByTestId("live-activity-chip")).toHaveAttribute(
+      "data-oli-active",
+      "false",
     );
-  });
-
-  it("keeps the combined status while Oli's own step is the live action", () => {
-    render(
-      <TypingIndicator
-        events={[
-          taskAction("1", "oli"),
-          makeActionEvent("2", {
-            kind: "TerminalAction",
-            command: "npm test",
-            is_input: false,
-            timeout: null,
-            reset: false,
-          }),
-        ]}
-        model={RECOMMENDED_DEEPSEEK_MODEL}
-      />,
-    );
-
-    expect(screen.getByTestId("oli-robot-head")).toBeInTheDocument();
     expect(screen.getByTestId("live-activity-chip")).toHaveTextContent(
-      I18nKey.THINKING$OLI_AND_MODEL,
+      I18nKey.THINKING$AGENT_WORKING,
     );
   });
 

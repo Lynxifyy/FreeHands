@@ -20,12 +20,10 @@ import {
   getActionSummaryTitle,
   type EventTitleDescriptor,
 } from "#/components/conversation-events/chat/event-content-helpers/get-action-event-title";
-import { thinkingModelLabel } from "#/utils/format-model-name";
 import { deriveOliStatus } from "#/utils/oli-activity";
 import { MonoComponent } from "./mono-component";
 import { PathComponent } from "./path-component";
-import { ThinkingOrb } from "./thinking-orb";
-import { OliRobotHead } from "./oli-robot-head";
+import { TerminalBoxesLoader } from "#/components/shared/terminal-boxes-loader";
 
 const THINKING_ACTIVITY: EventTitleDescriptor = {
   kind: "translation",
@@ -283,30 +281,25 @@ interface TypingIndicatorProps {
  */
 const THINKING_KEY = "ACTION_MESSAGE$THINK";
 
-function TypingIndicatorComponent({ events, model }: TypingIndicatorProps) {
+function TypingIndicatorComponent({ events }: TypingIndicatorProps) {
   const { t } = useTranslation("openhands");
   const activity = deriveLiveActivity(events);
   const runningCommand = deriveRunningCommand(events);
   const oliStatus = deriveOliStatus(events);
-  const modelLabel = thinkingModelLabel(model);
   const thinkingSubject =
     activity.kind === "translation" && activity.key === THINKING_KEY
       ? deriveThinkingSubject(events)
       : null;
 
   // While Oli is helping, the delegation itself is the live activity, so its
-  // generic task title is replaced by the combined status.
+  // generic task title is replaced by the agent status. The chip no longer
+  // names the model, so both cases share one label.
   let text: string | null = null;
-  if (oliStatus) {
-    text = modelLabel
-      ? t(I18nKey.THINKING$OLI_AND_MODEL, { model: modelLabel })
-      : t(I18nKey.THINKING$OLI_AND_AGENT);
-  } else if (
-    activity.kind === "translation" &&
-    activity.key === THINKING_KEY &&
-    modelLabel
+  if (
+    oliStatus ||
+    (activity.kind === "translation" && activity.key === THINKING_KEY)
   ) {
-    text = t(I18nKey.ACTION_MESSAGE$MODEL_THINKING, { model: modelLabel });
+    text = t(I18nKey.THINKING$AGENT_WORKING);
   } else if (thinkingSubject) {
     text = t(I18nKey.THINKING$ABOUT, { subject: thinkingSubject });
   }
@@ -319,10 +312,9 @@ function TypingIndicatorComponent({ events, model }: TypingIndicatorProps) {
       role="status"
       aria-live="polite"
     >
-      <ThinkingOrb size={13} className="mr-0.5" />
-      {oliStatus && <OliRobotHead status={oliStatus} size={13} />}
+      <TerminalBoxesLoader size={16} className="mr-0.5" />
       <span className="flex min-w-0 flex-col">
-        <span className="glimmer min-w-0 truncate">
+        <span className="glimmer min-w-0 truncate font-mono">
           {text ??
             (activity.kind === "text" ? (
               activity.text

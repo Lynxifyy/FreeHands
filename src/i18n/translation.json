@@ -37691,6 +37691,24 @@
     "ca": "Desant...",
     "id": "Menyimpan..."
   },
+  "THINKING$AGENT_WORKING": {
+    "en": "Openhands agent is thinking..",
+    "ja": "Openhands エージェントが考えています..",
+    "zh-CN": "Openhands 智能体正在思考..",
+    "zh-TW": "Openhands 代理正在思考..",
+    "ko-KR": "Openhands 에이전트가 생각 중..",
+    "no": "Openhands-agenten tenker..",
+    "ar": "وكيل Openhands يفكّر..",
+    "de": "Openhands-Agent denkt nach..",
+    "fr": "L'agent Openhands réfléchit..",
+    "it": "L'agente Openhands sta pensando..",
+    "pt": "O agente Openhands está pensando..",
+    "es": "El agente Openhands está pensando..",
+    "ca": "L'agent Openhands està pensant..",
+    "tr": "Openhands ajanı düşünüyor..",
+    "uk": "Агент Openhands обмірковує..",
+    "id": "Agen Openhands sedang berpikir.."
+  },
   "THINKING$TITLE": {
     "en": "Thinking",
     "ja": "思考中",

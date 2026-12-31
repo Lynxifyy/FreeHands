@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { NavigationLink } from "#/components/shared/navigation-link";
-import { OliRobotHead } from "#/components/features/chat/oli-robot-head";
+import { StackedBoxesMark } from "#/components/shared/stacked-boxes-mark";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 
@@ -52,12 +52,7 @@ export function OpenHandsLogoButton({
         data-testid="freehands-brand-mark"
         className="inline-flex items-center gap-1.5"
       >
-        <OliRobotHead
-          status="thinking"
-          size={markSize}
-          animate={false}
-          testId="freehands-logo-oli"
-        />
+        <StackedBoxesMark size={markSize} testId="freehands-logo-boxes" />
         {showWordmark ? (
           <span
             data-testid="freehands-wordmark"
