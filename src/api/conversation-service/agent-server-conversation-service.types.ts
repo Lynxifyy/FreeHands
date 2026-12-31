@@ -185,7 +185,7 @@ export interface AppConversation {
    * ``PATCH /api/conversations/{id}``). Automations and API clients use these
    * for attribution (e.g. ``origin=slack``, ``owner=alice``). Includes
    * reserved/internal keys such as ``acpserver`` — display consumers should
-   * go through ``getDisplayConversationTags`` in ``agent-server-adapter.ts``
+   * go through ``getDisplayConversationTags`` in ``conversation-tags.ts``
    * rather than reading this raw. ``null``/absent for Cloud conversations
    * and agent-servers that don't return tags.
    *

@@ -18,7 +18,7 @@ import {
   AgentBrandIcon,
   type AgentBrandIconKind,
 } from "#/components/shared/agent-brand-icon";
-import { getDisplayConversationTags } from "#/api/agent-server-adapter";
+import { getDisplayConversationTags } from "#/api/conversation-tags";
 import { ConversationRepoLink } from "./conversation-repo-link";
 import { NoRepository } from "./no-repository";
 import { ConversationTagChips } from "./conversation-tag-chips";
