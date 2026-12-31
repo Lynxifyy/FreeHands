@@ -640,6 +640,19 @@ button.extension-module-card-interactive {
   }
 }
 
+/* One static shimmer sweep for `TextShimmer`. Each instance varies only its
+   duration and gradient spread, so a single rule serves every instance and no
+   per-instance <style> element (or `'unsafe-inline'` CSP allowance) is needed.
+   16% is one period of the 200%-wide gradient: 8% period x 2. */
+@keyframes oh-text-shimmer {
+  from {
+    background-position: 16% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}
+
 /* FreeHands thinking orb: a white circle whose eyes blink and glance around. */
 @keyframes thinking-blink {
   0%,

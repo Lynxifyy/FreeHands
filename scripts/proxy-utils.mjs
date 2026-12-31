@@ -2,6 +2,11 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { createProxyServer } from "httpxy";
 
+import { createLogger } from "./console-logger.mjs";
+
+/** Generic proxy helpers log under "proxy"; routers take the caller's label. */
+const log = createLogger("proxy");
+
 const DEFAULT_PROXY_TIMEOUT_MS = 120_000;
 const SERVER_INFO_PATH = "/server_info";
 const BENIGN_SOCKET_ERRORS = new Set([
@@ -62,9 +67,14 @@ function parseBackendUrl(backendUrl) {
   };
 }
 
+/** One-line rendering of a thrown value for logs. */
+function formatError(err) {
+  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+}
+
 function writeInvalidBackendUrlResponse(req, res) {
   const message = "Invalid backend URL";
-  console.error(`Proxy error for ${req.url}: ${message}`);
+  log.error(`Proxy error for ${req.url}: ${message}`);
   if (!res.headersSent) {
     res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
     res.end(`Bad Gateway: ${message}`);
@@ -110,7 +120,7 @@ export function proxyServerInfoRequest(
 
       proxyRes.on("error", (err) => {
         if (!isBenignSocketError(err)) {
-          console.error(`Upstream response error for ${req.url}:`, err.message);
+          log.error(`Upstream response error for ${req.url}: ${err.message}`);
         }
         if (!res.headersSent) {
           res.writeHead(502);
@@ -152,7 +162,7 @@ export function proxyServerInfoRequest(
           res.writeHead(statusCode, headers);
           res.end(body);
         } catch (err) {
-          console.warn(
+          log.warn(
             `Could not append runtime_services to ${SERVER_INFO_PATH}: ${
               err instanceof Error ? err.message : String(err)
             }`,
@@ -166,7 +176,7 @@ export function proxyServerInfoRequest(
 
   proxyReq.on("error", (err) => {
     if (!isBenignSocketError(err)) {
-      console.error(`Proxy error for ${req.url}:`, err.message);
+      log.error(`Proxy error for ${req.url}: ${err.message}`);
     }
     if (!res.headersSent) {
       res.writeHead(502);
@@ -178,14 +188,14 @@ export function proxyServerInfoRequest(
 
   req.on("error", (err) => {
     if (!isBenignSocketError(err)) {
-      console.error(`Client request error for ${req.url}:`, err.message);
+      log.error(`Client request error for ${req.url}: ${err.message}`);
     }
     proxyReq.destroy();
   });
 
   res.on("error", (err) => {
     if (!isBenignSocketError(err)) {
-      console.error(`Client response error for ${req.url}:`, err.message);
+      log.error(`Client response error for ${req.url}: ${err.message}`);
     }
     proxyReq.destroy();
   });
@@ -426,6 +436,9 @@ export function createProxyHandlers({
   errorBody = textErrorBody,
   onProxySocket,
 } = {}) {
+  // Every router logs under its own label so a stack with several backends
+  // says which one failed.
+  const log = createLogger(label);
   const proxy = createProxyServer({
     ws: true,
     changeOrigin,
@@ -452,7 +465,7 @@ export function createProxyHandlers({
     metrics.totalErrors += 1;
     const targetText = target ? ` -> ${target}` : "";
     if (!isBenignSocketError(err)) {
-      console.error(`[${label}] Proxy error${targetText}: ${err.message}`);
+      log.error(`Proxy error${targetText}: ${err.message}`);
     }
     if (resOrSocket && typeof resOrSocket.writeHead === "function") {
       writeProxyError(resOrSocket, err.message, errorBody);
@@ -484,9 +497,8 @@ export function createProxyHandlers({
     const handleProxyError = (err) => {
       metrics.totalErrors += 1;
       if (!isBenignSocketError(err)) {
-        console.error(
-          `[${label}] Proxy error for ${req.url} -> ${target}:`,
-          err,
+        log.error(
+          `Proxy error for ${req.url} -> ${target}: ${formatError(err)}`,
         );
       }
       writeProxyError(
@@ -522,9 +534,8 @@ export function createProxyHandlers({
       proxy.ws(req, socket, { target }, head).catch((err) => {
         metrics.totalErrors += 1;
         if (!isBenignSocketError(err)) {
-          console.error(
-            `[${label}] WebSocket proxy error for ${req.url} -> ${target}:`,
-            err,
+          log.error(
+            `WebSocket proxy error for ${req.url} -> ${target}: ${formatError(err)}`,
           );
         }
         socket.destroy();
@@ -533,9 +544,8 @@ export function createProxyHandlers({
     } catch (err) {
       metrics.totalErrors += 1;
       if (!isBenignSocketError(err)) {
-        console.error(
-          `[${label}] WebSocket proxy error for ${req.url} -> ${target}:`,
-          err,
+        log.error(
+          `WebSocket proxy error for ${req.url} -> ${target}: ${formatError(err)}`,
         );
       }
       socket.destroy();
@@ -544,8 +554,8 @@ export function createProxyHandlers({
   }
 
   function dumpMetrics() {
-    console.log(
-      `[${label}] active_http=${metrics.activeHttpRequests} ` +
+    log.info(
+      `active_http=${metrics.activeHttpRequests} ` +
         `active_ws=${metrics.activeWebSockets} ` +
         `total_http=${metrics.totalHttpRequests} ` +
         `total_ws=${metrics.totalWebSockets} ` +

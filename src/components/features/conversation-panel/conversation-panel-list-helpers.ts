@@ -7,7 +7,7 @@ import {
   AUTOMATION_NAME_TAG_KEY,
   AUTOMATION_TAG_KEYS,
   getDisplayConversationTags,
-} from "#/api/agent-server-adapter";
+} from "#/api/conversation-tags";
 import {
   getConversationTagLabel,
   getConversationTagValueLabel,

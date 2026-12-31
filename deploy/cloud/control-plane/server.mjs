@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
-import { AuthConfigError, createAuth } from "./auth.mjs";
+import { AuthConfigError, createAuth, createPkcePair } from "./auth.mjs";
 import { PostgresStore } from "./postgres-store.mjs";
 import { hashToken, MemoryStore } from "./store.mjs";
 
@@ -10,6 +10,11 @@ const SESSION_COOKIE = "fh_session";
 const STATE_COOKIE = "fh_oauth_state";
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const MAX_BODY_BYTES = 1024 * 1024;
+/** Methods that browsers may issue cross-site without a CORS preflight. */
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Login attempts one client may make per window before it gets a 429. */
+const AUTH_RATE_LIMIT = 20;
+const AUTH_RATE_WINDOW_MS = 60_000;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -112,11 +117,82 @@ function objectField(value, name) {
   return value;
 }
 
+/**
+ * Reduce a `return_to` value to a path on this origin. `//host` and `/\host`
+ * both resolve to another origin once a browser normalizes the backslash, and
+ * a control character can truncate or split the `Location` header.
+ */
 function relativeReturnTo(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f]/.test(value)
+  ) {
     return "/";
   }
   return value;
+}
+
+/** Decode one path segment, treating malformed percent-encoding as a client error. */
+function decodePathSegment(value, name) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new HttpError(400, `Invalid ${name} encoding`);
+  }
+}
+
+/**
+ * Fixed-window counter keyed by client. Enough to keep a login endpoint from
+ * being used as a password/authorization-code guessing oracle: state and code
+ * are single-use, so the cost of an unthrottled loop is IdP traffic and log
+ * noise, and a legitimate visitor never comes close to the limit.
+ */
+function createRateLimiter({ limit, windowMs, now }) {
+  const windows = new Map();
+
+  return {
+    /** Seconds to wait when the client is over the limit, else 0. */
+    take(key) {
+      const at = now();
+      const current = windows.get(key);
+      if (!current || at >= current.resetAt) {
+        // Amortised cleanup: an unbounded map is a memory leak with an
+        // attacker-controlled key (the client address).
+        if (windows.size > 10_000) {
+          for (const [k, v] of windows) {
+            if (at >= v.resetAt) windows.delete(k);
+          }
+        }
+        windows.set(key, { count: 1, resetAt: at + windowMs });
+        return 0;
+      }
+      current.count += 1;
+      if (current.count <= limit) return 0;
+      return Math.max(1, Math.ceil((current.resetAt - at) / 1000));
+    },
+  };
+}
+
+/** The client address, honouring the proxy hop Caddy appends. */
+function clientKey(req) {
+  const forwarded = req.headers["x-forwarded-for"];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const hop = first?.split(",")[0]?.trim();
+  return hop || req.socket?.remoteAddress || "unknown";
+}
+
+/** A positive integer of seconds, or `fallback` when unset. */
+function positiveSeconds(value, fallback, name) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new AuthConfigError(`${name} must be a positive number of seconds`);
+  }
+  return Math.floor(parsed);
 }
 
 function safeEqual(left, right) {
@@ -134,16 +210,76 @@ export function createControlPlane({
   auth = createAuth(),
   env = process.env,
   now = () => Date.now(),
+  authRateLimit = AUTH_RATE_LIMIT,
+  authRateWindowMs = AUTH_RATE_WINDOW_MS,
 }) {
   const publicUrl = (env.PUBLIC_URL ?? auth.publicUrl ?? "http://localhost:8787").replace(/\/+$/, "");
   const secureCookies = publicUrl.startsWith("https://");
-  const sessionTtlSeconds = Number(env.SESSION_TTL_SECONDS ?? DEFAULT_SESSION_TTL_SECONDS);
+  const sessionTtlSeconds = positiveSeconds(
+    env.SESSION_TTL_SECONDS,
+    DEFAULT_SESSION_TTL_SECONDS,
+    "SESSION_TTL_SECONDS",
+  );
+  const authRateLimiter = createRateLimiter({
+    limit: authRateLimit,
+    windowMs: authRateWindowMs,
+    now,
+  });
 
+  function assertWithinAuthRateLimit(req, res) {
+    const retryAfter = authRateLimiter.take(clientKey(req));
+    if (!retryAfter) return;
+    res.setHeader("retry-after", String(retryAfter));
+    throw new HttpError(429, "Too many authentication attempts");
+  }
+
+  /**
+   * Refuse a request that a browser reports as coming from another origin.
+   * `Origin` is authoritative; browsers omit it on some navigations and send
+   * `Referer` instead. A request with neither is not a browser request, and a
+   * cookie-authenticated mutation from one cannot be proven same-origin, so it
+   * is refused rather than waved through.
+   */
   function assertSameOrigin(req) {
-    const origin = req.headers.origin;
-    if (!origin) return;
-    if (origin !== new URL(publicUrl).origin) {
+    const expected = new URL(publicUrl).origin;
+    const { origin, referer } = req.headers;
+
+    if (origin !== undefined) {
+      // `Origin: null` (sandboxed iframe, `data:` document) never matches.
+      if (origin !== expected) {
+        throw new HttpError(403, "Cross-origin request refused");
+      }
+      return;
+    }
+
+    if (referer !== undefined) {
+      let refererOrigin;
+      try {
+        refererOrigin = new URL(referer).origin;
+      } catch {
+        throw new HttpError(403, "Cross-origin request refused");
+      }
+      if (refererOrigin !== expected) {
+        throw new HttpError(403, "Cross-origin request refused");
+      }
+      return;
+    }
+
+    if (!SAFE_METHODS.has(req.method ?? "GET")) {
       throw new HttpError(403, "Cross-origin request refused");
+    }
+  }
+
+  /**
+   * A cross-site navigation to the login route would sign the visitor into the
+   * attacker's account (login CSRF), so a navigation a browser marks as coming
+   * from anywhere but this origin is refused. `none` is a typed URL or a
+   * bookmark.
+   */
+  function assertSameSiteNavigation(req) {
+    const site = req.headers["sec-fetch-site"];
+    if (typeof site === "string" && site !== "none" && site !== "same-origin") {
+      throw new HttpError(403, "Cross-site login refused");
     }
   }
 
@@ -195,6 +331,7 @@ export function createControlPlane({
     assertSameOrigin(req);
     const returnTo = relativeReturnTo(url.searchParams.get("return_to"));
     if (auth.devUser) {
+      assertSameSiteNavigation(req);
       const user = await store.upsertUser({
         provider: "dev",
         subject: auth.devUser,
@@ -212,8 +349,17 @@ export function createControlPlane({
     }
 
     const state = randomBytes(24).toString("base64url");
-    const stateValue = `${state}:${Buffer.from(returnTo).toString("base64url")}`;
-    const authorizationUrl = await auth.authorizeUrl(state);
+    // S256 PKCE, OIDC only: GitHub OAuth apps do not support it. The verifier
+    // rides in the same short-lived cookie as the state it belongs to.
+    const pkce = auth.provider === "oidc" ? createPkcePair() : null;
+    const stateValue = [
+      state,
+      Buffer.from(returnTo).toString("base64url"),
+      pkce?.verifier ?? "",
+    ].join(":");
+    const authorizationUrl = await auth.authorizeUrl(state, {
+      codeChallenge: pkce?.challenge,
+    });
     redirect(res, authorizationUrl, {
       "set-cookie": cookie(STATE_COOKIE, stateValue, {
         maxAge: 600,
@@ -226,7 +372,8 @@ export function createControlPlane({
     assertSameOrigin(req);
     const stateValue = parseCookies(req.headers.cookie)[STATE_COOKIE];
     if (!stateValue) throw new HttpError(400, "Missing OAuth state cookie");
-    const [expectedState, encodedReturnTo = ""] = stateValue.split(":");
+    const [expectedState, encodedReturnTo = "", codeVerifier = ""] =
+      stateValue.split(":");
     const actualState = url.searchParams.get("state") ?? "";
     if (!safeEqual(expectedState, actualState)) {
       throw new HttpError(400, "OAuth state mismatch");
@@ -234,7 +381,9 @@ export function createControlPlane({
     const code = url.searchParams.get("code");
     if (!code) throw new HttpError(400, "Missing OAuth code");
 
-    const profile = await auth.exchange(code);
+    const profile = await auth.exchange(code, {
+      codeVerifier: codeVerifier || undefined,
+    });
     const user = await store.upsertUser(profile);
     const session = issueSessionHeaders(user.id);
     await store.createSession({
@@ -264,10 +413,12 @@ export function createControlPlane({
     }
 
     if (path === "/api/authenticate" && (method === "GET" || method === "POST")) {
+      assertWithinAuthRateLimit(req, res);
       await login(req, res, url);
       return;
     }
     if (path === "/api/authenticate/callback" && method === "GET") {
+      assertWithinAuthRateLimit(req, res);
       await callback(req, res, url);
       return;
     }
@@ -382,7 +533,7 @@ export function createControlPlane({
       const deleted = await store.deleteConversation(
         session.user.id,
         organizationId,
-        decodeURIComponent(conversationMatch[1]),
+        decodePathSegment(conversationMatch[1], "conversation id"),
       );
       if (!deleted) throw new HttpError(404, "Conversation not found");
       res.writeHead(204, { "cache-control": "no-store" });
@@ -423,17 +574,23 @@ export function createControlPlane({
 
   const server = createServer((req, res) => {
     handle(req, res).catch((error) => {
+      const isAuthConfigError = error instanceof AuthConfigError;
       const status =
         error instanceof HttpError
           ? error.status
-          : error instanceof AuthConfigError
+          : isAuthConfigError
             ? 503
             : 500;
       if (status >= 500) console.error("[control-plane]", error);
       if (!res.headersSent) {
-        sendJson(res, status, {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        // Only messages this module wrote are safe to return. Anything else
+        // (driver errors, constraint violations, runtime TypeErrors) can carry
+        // SQL, connection strings or internal paths, so it stays in the log.
+        const clientMessage =
+          error instanceof HttpError || isAuthConfigError
+            ? error.message
+            : "Internal server error";
+        sendJson(res, status, { error: clientMessage });
       } else {
         res.destroy();
       }

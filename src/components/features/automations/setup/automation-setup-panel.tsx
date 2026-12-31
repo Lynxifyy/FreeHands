@@ -51,11 +51,9 @@ import {
   automationListPath,
 } from "#/manifests/automation-interface";
 import { packTarGzip } from "#/utils/tar-gzip";
-import { AvailableLanguages } from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 import SparkleIcon from "#/icons/sparkle.svg?react";
 import { BrandButton } from "#/components/features/settings/brand-button";
-import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
 import { OptionalTag } from "#/components/features/settings/optional-tag";
 import { AutomationSetupPromptStack } from "#/components/features/automations/setup/automation-setup-prompt-stack";
@@ -76,6 +74,27 @@ import {
 } from "#/utils/form-control-classes";
 import { Divider } from "#/ui/divider";
 import { cn } from "#/utils/utils";
+import { DraftRunsPage, DraftStatusBar } from "./automation-draft-runs";
+import {
+  DEFAULT_EVENT_SOURCE,
+  MAIN_PY_FILENAME,
+  buildDefaultEventTestPayload,
+  buildStarterPython,
+  deriveName,
+  existingTarballDisplayName,
+  parseEventTestPayload,
+} from "./automation-setup-form";
+import { useAutomationFieldStreaming } from "./use-automation-field-streaming";
+import {
+  DEFAULT_CUSTOM_SCHEDULE,
+  DEFAULT_EVENT_KEY,
+  DEFAULT_TIME,
+  FREQUENCIES,
+  defaultScheduleDateTimeLocal,
+  eventKeyPayload,
+  toCron,
+  type Frequency,
+} from "./automation-schedule";
 import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
 import {
   invalidateConversationQueries,
@@ -89,8 +108,6 @@ import type {
   SetupRequestBody,
 } from "#/manifests/types";
 import type { Automation, AutomationRun } from "#/types/automation";
-import { formatRelativeTime } from "#/utils/format-relative-time";
-import { ActivityLogItem } from "../detail/activity-log-item";
 import { requestAutomationSetupAgent } from "./automation-setup-agent-request";
 import {
   draftEndpoint,
@@ -98,7 +115,6 @@ import {
   draftValidationEndpoint,
   extractDraftDispatchErrors,
   formFromServerDraft,
-  getDraftExecutionStatusText,
   getResponseStatus,
   isDraftEndpointUnavailable,
   presetKindForEndpoint,
@@ -114,14 +130,9 @@ import {
 import { setupDraftFromAutomation } from "#/utils/automation-edit-draft";
 
 const DEFAULT_TIMEZONE = "America/New_York";
-const DEFAULT_TIME = "09:00";
-const DEFAULT_CUSTOM_SCHEDULE = "0 9 * * *";
-const DEFAULT_EVENT_SOURCE = "github";
 /** Used when the deployment has not advertised its event sources yet. */
 const FALLBACK_EVENT_SOURCES = ["github", "gitlab", "slack", "linear", "jira"];
-const DEFAULT_EVENT_KEY = "issue_comment.created";
 const DEFAULT_CUSTOM_ENTRYPOINT = "python3 main.py";
-const MAIN_PY_FILENAME = "main.py";
 const DEFAULT_CUSTOM_SETUP_SCRIPT_PATH = "setup.sh";
 const DEFAULT_CUSTOM_SETUP_SCRIPT = `#!/usr/bin/env bash
 :
@@ -133,17 +144,11 @@ const addOptionButtonClassName = cn(
 const DEFAULT_TIMEOUT_SECONDS = "600";
 const PREFLIGHT_TARBALL_PATH =
   "oh-internal://uploads/00000000-0000-0000-0000-000000000000";
-export const AGENT_FIELD_STREAM_CHARACTER_DELAY_MS = 12;
-export const AGENT_FIELD_STREAM_SETTLE_DELAY_MS = 160;
+export {
+  AGENT_FIELD_STREAM_CHARACTER_DELAY_MS,
+  AGENT_FIELD_STREAM_SETTLE_DELAY_MS,
+} from "./use-automation-field-streaming";
 
-const FREQUENCIES = [
-  "once",
-  "hourly",
-  "daily",
-  "weekdays",
-  "weekly",
-  "custom",
-] as const;
 const TIMEZONE_OPTIONS = [
   "America/New_York",
   "America/Chicago",
@@ -206,17 +211,6 @@ const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_HEADER = "X-Signature-256";
 const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME: CustomWebhookSignatureScheme =
   "hmac_sha256_hex";
 
-const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
-  "kind",
-  "triggerKind",
-  "frequency",
-  "weekday",
-  "model",
-  "agentProfileId",
-  "showTimeout",
-  "time",
-  "pluginList",
-]);
 const streamingFieldHighlightClassName =
   "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
 
@@ -232,7 +226,6 @@ export function parseAutomationSetupRepositories(value: string): string[] {
     });
 }
 
-type Frequency = (typeof FREQUENCIES)[number];
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
 
 interface AutomationSetupPanelProps {
@@ -242,108 +235,6 @@ interface AutomationSetupPanelProps {
   toolbarPortal?: HTMLElement | null;
   showInlineHeader?: boolean;
   reserveComposerSpace?: boolean;
-}
-
-function titleCase(value: string): string {
-  return value
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 4)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
-}
-
-function deriveName(prompt: string): string {
-  const withoutLead = prompt
-    .replace(/^create\s+(an?\s+)?automation\s+(that|to)?\s*/i, "")
-    .replace(/[.!?].*$/, "")
-    .trim();
-  const name = titleCase(withoutLead || prompt);
-  return name || "New Automation";
-}
-
-function defaultScheduleDateTimeLocal(): string {
-  const date = new Date();
-  date.setSeconds(0, 0);
-  date.setMinutes(0);
-  date.setHours(date.getHours() + 1);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hour = String(date.getHours()).padStart(2, "0");
-  const minute = String(date.getMinutes()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}T${hour}:${minute}`;
-}
-
-function onceCron(scheduleDateTime: string): string {
-  const match = scheduleDateTime.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/,
-  );
-  if (!match) return DEFAULT_CUSTOM_SCHEDULE;
-  const minute = Number(match[5]);
-  const hour = Number(match[4]);
-  const day = Number(match[3]);
-  const month = Number(match[2]);
-  return `${minute} ${hour} ${day} ${month} *`;
-}
-
-function eventKeyPayload(value: string): string | string[] {
-  const keys = value
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length <= 1) return keys[0] ?? DEFAULT_EVENT_KEY;
-  return keys;
-}
-
-function cronWeekday(weekday: string): number {
-  const value = Number(weekday);
-  if (!Number.isInteger(value) || value < 0 || value > 6) return 1;
-  return value;
-}
-
-function toCron(
-  time: string,
-  frequency: Frequency,
-  customSchedule: string,
-  scheduleDateTime: string,
-  weekday: string,
-): string {
-  if (frequency === "custom") return customSchedule || DEFAULT_CUSTOM_SCHEDULE;
-  if (frequency === "once") return onceCron(scheduleDateTime);
-  if (frequency === "hourly") return "0 * * * *";
-
-  const match = /^(\d{1,2}):(\d{2})$/.exec(time);
-  const hour = match ? Number(match[1]) : NaN;
-  const minute = match ? Number(match[2]) : NaN;
-  if (
-    !Number.isInteger(hour) ||
-    !Number.isInteger(minute) ||
-    hour < 0 ||
-    hour > 23 ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    return DEFAULT_CUSTOM_SCHEDULE;
-  }
-  const cronTime = `${minute} ${hour}`;
-  if (frequency === "weekdays") return `${cronTime} * * 1-5`;
-  if (frequency === "weekly") return `${cronTime} * * ${cronWeekday(weekday)}`;
-  return `${cronTime} * * *`;
-}
-
-function buildStarterPython(prompt: string): string {
-  return `import json\nimport os\nimport urllib.request\n\n\ndef fire_callback(status="COMPLETED", error=None):\n    url = os.environ.get("AUTOMATION_CALLBACK_URL", "")\n    if not url:\n        return\n    body = {"status": status, "run_id": os.environ.get("AUTOMATION_RUN_ID", "")}\n    if error:\n        body["error"] = error\n    request = urllib.request.Request(\n        url,\n        data=json.dumps(body).encode(),\n        headers={\n            "Content-Type": "application/json",\n            "Authorization": f"Bearer {os.environ.get('AUTOMATION_CALLBACK_API_KEY', '')}",\n        },\n    )\n    urllib.request.urlopen(request, timeout=10)\n\n\ndef main():\n    prompt = ${JSON.stringify(prompt)}\n    print(f"Automation prompt: {prompt}")\n\n\nif __name__ == "__main__":\n    try:\n        main()\n        fire_callback("COMPLETED")\n    except Exception as exc:\n        fire_callback("FAILED", str(exc))\n        raise\n`;
-}
-
-function existingTarballDisplayName(path: string): string {
-  const trimmed = path.trim();
-  if (!trimmed) return "";
-  const name = trimmed.split("/").filter(Boolean).pop() ?? trimmed;
-  try {
-    return decodeURIComponent(name);
-  } catch {
-    return name;
-  }
 }
 
 function sortFieldsByRenderOrder(
@@ -356,44 +247,8 @@ function sortFieldsByRenderOrder(
   );
 }
 
-function shouldCharacterStreamField(
-  field: AutomationSetupField,
-  value: AutomationSetupFormValues[AutomationSetupField],
-): value is string {
-  return typeof value === "string" && !NON_CHARACTER_STREAM_FIELDS.has(field);
-}
-
 function streamingHighlightClassName(isStreaming: boolean) {
   return isStreaming ? streamingFieldHighlightClassName : undefined;
-}
-
-function buildDefaultEventTestPayload(
-  eventSource: string = DEFAULT_EVENT_SOURCE,
-  eventKey: string = DEFAULT_EVENT_KEY,
-): string {
-  return `${JSON.stringify(
-    {
-      source: eventSource || DEFAULT_EVENT_SOURCE,
-      event: eventKey || DEFAULT_EVENT_KEY,
-      action: "test",
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function parseEventTestPayload(value: string): Record<string, unknown> | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 function buildInitialForm(
@@ -433,203 +288,6 @@ function buildInitialForm(
     showTimeout: form.showTimeout ?? false,
     timeoutSeconds: form.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
   };
-}
-
-function DraftStatusBar({
-  draft,
-  runs,
-  isSubmitting,
-  canTest,
-  saveFailed,
-  onTest,
-  onViewRuns,
-}: {
-  draft: AutomationDraftApiResponse;
-  runs: AutomationRun[];
-  isSubmitting: boolean;
-  canTest: boolean;
-  /** The latest save failed, so `draft` no longer describes the form. */
-  saveFailed: boolean;
-  onTest: () => void;
-  onViewRuns: () => void;
-}) {
-  const { t, i18n } = useTranslation("openhands");
-  const validationMessage = draft.validationErrors?.[0]?.message ?? null;
-  const statusText = getDraftExecutionStatusText(draft, runs, t);
-
-  // @spec FF-001 — Theme-aware validation and load errors
-  // A 5% tint keeps the error text at 4.5:1 on every theme's surface.
-  const validityClassName = cn(
-    "max-w-full min-w-0 whitespace-normal rounded-full px-2.5 py-0.5 text-left text-xs leading-4",
-    validationMessage
-      ? "w-fit bg-red-500/5 text-feedback-error"
-      : "bg-[var(--oh-success)]/10 text-[var(--oh-success)]",
-  );
-
-  return (
-    <section
-      data-testid="automation-setup-draft-details"
-      className="flex flex-col gap-2 rounded-xl border border-[var(--oh-border)] bg-[var(--oh-surface)] px-3 py-2"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <h3 className="truncate text-sm text-content">
-            {t(I18nKey.AUTOMATION_SETUP$DRAFT_STATUS_TITLE)}
-          </h3>
-          <span className="truncate text-xs text-muted">
-            {formatRelativeTime(
-              draft.updatedAt,
-              i18n?.language ?? AvailableLanguages[0].value,
-              t,
-            )}
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {validationMessage || saveFailed ? null : (
-            <span
-              data-testid="automation-setup-draft-validity"
-              className={validityClassName}
-            >
-              {statusText}
-            </span>
-          )}
-          <BrandButton
-            type="button"
-            variant="secondary"
-            testId="automation-setup-view-test-runs"
-            className="!h-7 !min-h-7 !px-2.5 !text-xs"
-            onClick={onViewRuns}
-          >
-            {t(I18nKey.AUTOMATION_SETUP$VIEW_TEST_RUNS)}
-          </BrandButton>
-          <BrandButton
-            type="button"
-            variant="primary"
-            testId="automation-setup-draft-test"
-            className="!h-7 !min-h-7 shrink-0 !px-2.5 !text-xs"
-            isDisabled={isSubmitting || !canTest}
-            aria-busy={isSubmitting}
-            onClick={onTest}
-          >
-            {t(I18nKey.AUTOMATION_SETUP$TEST)}
-          </BrandButton>
-        </div>
-      </div>
-      {validationMessage ? (
-        <p
-          data-testid="automation-setup-draft-validity"
-          className={validityClassName}
-        >
-          {statusText}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
-function DraftRunTestButton({
-  isSubmitting,
-  canTest,
-  onTest,
-}: {
-  isSubmitting: boolean;
-  canTest: boolean;
-  onTest: () => void;
-}) {
-  const { t } = useTranslation("openhands");
-  return (
-    <BrandButton
-      type="button"
-      variant="primary"
-      testId="automation-setup-test"
-      isDisabled={isSubmitting || !canTest}
-      aria-busy={isSubmitting}
-      onClick={onTest}
-    >
-      {t(I18nKey.AUTOMATION_SETUP$TEST)}
-    </BrandButton>
-  );
-}
-
-function DraftRunsPage({
-  runs,
-  errors,
-  isSubmitting,
-  canTest,
-  onBack,
-  onTest,
-}: {
-  runs: AutomationRun[];
-  errors: string[];
-  isSubmitting: boolean;
-  canTest: boolean;
-  onBack: () => void;
-  onTest: () => void;
-}) {
-  const { t } = useTranslation("openhands");
-
-  return (
-    <section
-      data-testid="automation-setup-draft-runs-page"
-      className="flex flex-col gap-4"
-    >
-      <BackNavButton testId="automation-setup-draft-runs-back" onClick={onBack}>
-        {t(I18nKey.BUTTON$BACK)}
-      </BackNavButton>
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-xl font-medium text-content">
-          {t(I18nKey.AUTOMATION_SETUP$TEST_RUNS)}
-        </h3>
-        {runs.length > 0 ? (
-          <DraftRunTestButton
-            canTest={canTest}
-            isSubmitting={isSubmitting}
-            onTest={onTest}
-          />
-        ) : null}
-      </div>
-      {errors.map((message) => (
-        <p
-          key={message}
-          role="alert"
-          data-testid="automation-setup-draft-runs-error"
-          className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-feedback-error"
-        >
-          {message}
-        </p>
-      ))}
-      {runs.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border border-[var(--oh-border)]">
-          {runs.map((run, index) => (
-            <div
-              key={run.id}
-              data-testid="automation-setup-draft-run"
-              className={cn(index > 0 && "border-t border-[var(--oh-border)]")}
-            >
-              <ActivityLogItem run={run} />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div
-          data-testid="automation-setup-draft-runs-empty"
-          className="flex flex-col items-center gap-3 rounded-xl border border-[var(--oh-border)] bg-[var(--oh-surface)] px-5 py-10 text-center"
-        >
-          <p className="text-sm text-content">
-            {t(I18nKey.AUTOMATIONS$DETAIL$NO_RUNS)}
-          </p>
-          <p className="text-sm text-muted">
-            {t(I18nKey.AUTOMATION_SETUP$TEST_RUNS_EMPTY_DESCRIPTION)}
-          </p>
-          <DraftRunTestButton
-            canTest={canTest}
-            isSubmitting={isSubmitting}
-            onTest={onTest}
-          />
-        </div>
-      )}
-    </section>
-  );
 }
 
 function frequencyLabelKey(frequency: Frequency): I18nKey {
@@ -739,19 +397,12 @@ export function AutomationSetupPanel({
   const [existingCustomTarballPath, setExistingCustomTarballPath] = useState(
     draft.existingCustomTarballPath ?? "",
   );
-  const streamQueueRef = useRef<
-    {
-      field: AutomationSetupField;
-      value: AutomationSetupFormValues[AutomationSetupField];
-      metadata?: NonNullable<
-        AutomationSetupDraft["fieldMetadata"]
-      >[AutomationSetupField];
-    }[]
-  >([]);
-  const isStreamProcessingRef = useRef(false);
-  const streamGenerationRef = useRef(0);
-  const streamTimeoutsRef = useRef<number[]>([]);
-  const processQueuedStreamsRef = useRef<() => void>(() => {});
+  const { clearQueuedStreams, enqueueStreams, getQueuedFields } =
+    useAutomationFieldStreaming({
+      setForm,
+      setStreamingField,
+      setFieldMetadata,
+    });
 
   useEffect(() => {
     latestConversationTagsRef.current = conversationTags;
@@ -953,111 +604,6 @@ export function AutomationSetupPanel({
     setEventTestPayload(buildDefaultEventTestPayload(eventSource, eventKey));
   }, [eventSource, eventKey, isEventTestPayloadDirty]);
 
-  const clearQueuedStreams = useCallback(() => {
-    streamGenerationRef.current += 1;
-    for (const timeoutId of streamTimeoutsRef.current) {
-      window.clearTimeout(timeoutId);
-    }
-    streamTimeoutsRef.current = [];
-    streamQueueRef.current = [];
-    isStreamProcessingRef.current = false;
-    setStreamingField(null);
-  }, []);
-
-  const scheduleStreamStep = useCallback(
-    (callback: () => void, delay: number, generation: number) => {
-      const timeoutId = window.setTimeout(() => {
-        streamTimeoutsRef.current = streamTimeoutsRef.current.filter(
-          (queuedTimeoutId) => queuedTimeoutId !== timeoutId,
-        );
-        if (generation !== streamGenerationRef.current) return;
-        callback();
-      }, delay);
-      streamTimeoutsRef.current.push(timeoutId);
-    },
-    [],
-  );
-
-  const finishCurrentStream = useCallback(
-    (
-      field: AutomationSetupField,
-      metadata:
-        | NonNullable<
-            AutomationSetupDraft["fieldMetadata"]
-          >[AutomationSetupField]
-        | undefined,
-      generation: number,
-    ) => {
-      if (metadata) {
-        setFieldMetadata((previous) => ({ ...previous, [field]: metadata }));
-      }
-      isStreamProcessingRef.current = false;
-      scheduleStreamStep(
-        () => processQueuedStreamsRef.current(),
-        AGENT_FIELD_STREAM_SETTLE_DELAY_MS,
-        generation,
-      );
-    },
-    [scheduleStreamStep],
-  );
-
-  const processQueuedStreams = useCallback(() => {
-    if (isStreamProcessingRef.current) return;
-    const nextStream = streamQueueRef.current.shift();
-    if (!nextStream) {
-      setStreamingField(null);
-      return;
-    }
-
-    const generation = streamGenerationRef.current;
-    isStreamProcessingRef.current = true;
-    setStreamingField(nextStream.field);
-
-    if (!shouldCharacterStreamField(nextStream.field, nextStream.value)) {
-      setForm((previous) => ({
-        ...previous,
-        [nextStream.field]: nextStream.value,
-      }));
-      finishCurrentStream(nextStream.field, nextStream.metadata, generation);
-      return;
-    }
-
-    const streamValue = nextStream.value;
-    setForm((previous) => ({ ...previous, [nextStream.field]: "" }));
-    let nextCharacterIndex = 0;
-    const streamNextCharacter = () => {
-      nextCharacterIndex += 1;
-      setForm((previous) => ({
-        ...previous,
-        [nextStream.field]: streamValue.slice(0, nextCharacterIndex),
-      }));
-      if (nextCharacterIndex < streamValue.length) {
-        scheduleStreamStep(
-          streamNextCharacter,
-          AGENT_FIELD_STREAM_CHARACTER_DELAY_MS,
-          generation,
-        );
-        return;
-      }
-      finishCurrentStream(nextStream.field, nextStream.metadata, generation);
-    };
-
-    scheduleStreamStep(
-      streamNextCharacter,
-      AGENT_FIELD_STREAM_CHARACTER_DELAY_MS,
-      generation,
-    );
-  }, [finishCurrentStream, scheduleStreamStep]);
-
-  processQueuedStreamsRef.current = processQueuedStreams;
-
-  useEffect(
-    () => () => {
-      clearQueuedStreams();
-    },
-    [clearQueuedStreams],
-  );
-
   useEffect(() => {
     if (!conversationId) return undefined;
     initializeAutomationFormSession(conversationId, {
@@ -1092,7 +638,7 @@ export function AutomationSetupPanel({
 
         const protectedFields = new Set<AutomationSetupField>([
           ...agentFields,
-          ...streamQueueRef.current.map((queuedStream) => queuedStream.field),
+          ...getQueuedFields(),
           ...(streamingField ? [streamingField] : []),
         ]);
         setForm((previous) => {
@@ -1113,17 +659,22 @@ export function AutomationSetupPanel({
           }
           return syncedMetadata;
         });
-        streamQueueRef.current.push(
-          ...agentFields.map((field) => ({
+        enqueueStreams(
+          agentFields.map((field) => ({
             field,
             value: nextForm[field],
             metadata: nextMetadata[field],
           })),
         );
-        processQueuedStreamsRef.current();
       },
     );
-  }, [clearQueuedStreams, conversationId, streamingField]);
+  }, [
+    clearQueuedStreams,
+    conversationId,
+    enqueueStreams,
+    getQueuedFields,
+    streamingField,
+  ]);
 
   const updateField = <FieldName extends AutomationSetupField>(
     field: FieldName,

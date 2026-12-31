@@ -19,6 +19,7 @@ import {
   appendStreamingDeltas,
   clearStreamingSlots,
   handleEventForUI,
+  handleEventsForUI,
   openStreamingSlot,
 } from "#/utils/handle-event-for-ui";
 
@@ -233,6 +234,26 @@ describe("handleEventForUI", () => {
     ]);
   });
 
+  describe("handleEventsForUI", () => {
+    it("applies a whole page of events without mutating the input list", () => {
+      const initialUiEvents = [mockMessageEvent];
+      const result = handleEventsForUI(
+        [mockActionEvent, mockObservationEvent],
+        initialUiEvents,
+      );
+
+      expect(result).toEqual([mockMessageEvent, mockObservationEvent]);
+      expect(initialUiEvents).toEqual([mockMessageEvent]);
+      expect(result).not.toBe(initialUiEvents);
+    });
+
+    it("returns the same list for an empty page", () => {
+      const initialUiEvents = [mockMessageEvent];
+
+      expect(handleEventsForUI([], initialUiEvents)).toBe(initialUiEvents);
+    });
+  });
+
   it("should NOT replace ThinkAction with ThinkObservation", () => {
     const mockThinkAction: ActionEvent = {
       id: "test-think-action-1",
@@ -408,6 +429,22 @@ describe("handleEventForUI", () => {
       const result = handleEventForUI(mockAgentMessageEvent, streamed);
 
       // One equality test on the id — the streamed text is never compared.
+      expect(result).toEqual([mockMessageEvent, mockAgentMessageEvent]);
+    });
+
+    it("retires the slot when its durable event arrives inside a batch", () => {
+      const opened = openStreamingSlot(started("test-agent-message-1"), [
+        mockMessageEvent,
+      ]);
+      const streamed = appendStreamingDeltas(
+        [delta("test-agent-message-1", "partial text")],
+        opened,
+      );
+
+      const result = handleEventsForUI([mockAgentMessageEvent], streamed);
+
+      // A batch can only retire slots, so the one probe it does up front must
+      // still reach this slot instead of appending a duplicate bubble.
       expect(result).toEqual([mockMessageEvent, mockAgentMessageEvent]);
     });
 

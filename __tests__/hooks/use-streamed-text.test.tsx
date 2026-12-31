@@ -35,6 +35,15 @@ function manualFrames() {
         });
       }
     },
+    /** Advance one frame by an arbitrary gap, e.g. a backgrounded tab. */
+    tickGap: (ms: number) => {
+      now += ms;
+      const scheduled = [...callbacks.values()];
+      callbacks.clear();
+      act(() => {
+        scheduled.forEach((callback) => callback(now));
+      });
+    },
     pending: () => callbacks.size,
   };
 }
@@ -152,6 +161,24 @@ describe("useStreamedText", () => {
     // A higher attempt supersedes the slot; re-typing it would be wrong.
     rerender({ text: "a completely different retry" });
     expect(result.current).toBe("a completely different retry");
+  });
+
+  it("clamps a long frame gap so a hidden tab does not dump the queued reply", () => {
+    const reply = "lorem ipsum ".repeat(60);
+    const { result, rerender } = renderHook(
+      ({ text }) => useStreamedText(text),
+      { initialProps: { text: "" } },
+    );
+    rerender({ text: reply });
+
+    frames.tick();
+    const beforeGap = result.current.length;
+    // The tab was backgrounded, so the next frame lands five seconds later.
+    frames.tickGap(5000);
+
+    // One clamped frame reveals at reading pace, not five seconds of backlog.
+    expect(result.current.length - beforeGap).toBeGreaterThan(0);
+    expect(result.current.length - beforeGap).toBeLessThan(60);
   });
 
   it("cancels the pending frame on unmount", () => {

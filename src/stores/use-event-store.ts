@@ -4,6 +4,7 @@ import {
   appendStreamingDeltas,
   clearStreamingSlots,
   handleEventForUI,
+  handleEventsForUI,
   openStreamingSlot,
   type StreamingSlotMeta,
   type UIEvent,
@@ -34,8 +35,26 @@ const compareEventsByTimestamp = (a: OHEvent, b: OHEvent): number => {
   if (!timestampA) return 1;
   if (!timestampB) return -1;
 
-  // Compare ISO timestamp strings (lexicographic comparison works for ISO format)
-  return timestampA.localeCompare(timestampB);
+  // Compare instants, not text: `Z` and an explicit offset describe the same
+  // moment in different strings, and `localeCompare` orders them by collation
+  // rules rather than chronology.
+  const timeA = Date.parse(timestampA);
+  const timeB = Date.parse(timestampB);
+  if (Number.isNaN(timeA) || Number.isNaN(timeB)) {
+    // Unparseable timestamps still need a total order.
+    return timestampA < timestampB ? -1 : timestampA > timestampB ? 1 : 0;
+  }
+  return timeA - timeB;
+};
+
+/** Whether `left` names an instant before `right`. */
+const isEarlierTimestamp = (left: string, right: string): boolean => {
+  const leftTime = Date.parse(left);
+  const rightTime = Date.parse(right);
+  if (Number.isNaN(leftTime) || Number.isNaN(rightTime)) {
+    return left < right;
+  }
+  return leftTime < rightTime;
 };
 
 /**
@@ -52,7 +71,7 @@ const needsSorting = (events: OHEvent[], newEvent: OHEvent): boolean => {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const lastTimestamp = getEventTimestamp(events[index]);
     if (lastTimestamp) {
-      return newTimestamp < lastTimestamp;
+      return isEarlierTimestamp(newTimestamp, lastTimestamp);
     }
   }
   return false;
@@ -60,6 +79,11 @@ const needsSorting = (events: OHEvent[], newEvent: OHEvent): boolean => {
 
 export interface EventState {
   events: OHEvent[];
+  /**
+   * Ids of the events in `events`. The store owns this instance and adds to it
+   * in place; it is replaced only when the store is reset or restored from the
+   * conversation cache. Treat it as read-only.
+   */
   eventIds: Set<string | number>;
   uiEvents: OHEvent[];
   /**
@@ -112,6 +136,23 @@ export interface EventState {
   clearStreamingSlots: (isFromPlanningAgent?: boolean) => void;
 }
 
+/**
+ * The id index the store is created with. `getInitialState()` hands this exact
+ * instance back to anyone who resets the store (the test harness does, after
+ * every test), so it must stay empty: the first write copies it into a set the
+ * store owns and mutates from then on.
+ */
+const PRISTINE_EVENT_IDS = new Set<string | number>();
+
+/**
+ * The set to write into. Copying the pristine set once per conversation load
+ * keeps each durable event O(1) instead of O(ids seen so far).
+ */
+const writableEventIds = (
+  eventIds: Set<string | number>,
+): Set<string | number> =>
+  eventIds === PRISTINE_EVENT_IDS ? new Set(eventIds) : eventIds;
+
 const appendEvent = (state: EventState, event: OHEvent): EventState => {
   const eventId = getEventId(event);
 
@@ -120,15 +161,15 @@ const appendEvent = (state: EventState, event: OHEvent): EventState => {
     return state;
   }
 
-  const newEventIds =
-    eventId !== undefined
-      ? new Set(state.eventIds).add(eventId)
-      : state.eventIds;
+  const eventIds = writableEventIds(state.eventIds);
+  if (eventId !== undefined) {
+    eventIds.add(eventId);
+  }
 
   return {
     ...state,
     events: [...state.events, event],
-    eventIds: newEventIds,
+    eventIds,
     uiEvents: handleEventForUI(event, state.uiEvents),
   };
 };
@@ -186,7 +227,9 @@ const cacheConversationEvents = (
 
 export const useEventStore = create<EventState>()((set) => ({
   events: [],
-  eventIds: new Set(),
+  // The pristine instance: never written to, so a store reset restores an
+  // empty index. `appendEvent`/`addEvents` copy it on the first write.
+  eventIds: PRISTINE_EVENT_IDS,
   uiEvents: [],
   loadedConversationId: null,
   addEvent: (event: OHEvent) => set((state) => applyAddEvent(state, event)),
@@ -194,33 +237,28 @@ export const useEventStore = create<EventState>()((set) => ({
     set((state) => {
       if (incoming.length === 0) return state;
 
-      const eventIds = new Set(state.eventIds);
+      const eventIds = writableEventIds(state.eventIds);
       const events = [...state.events];
-      let uiEvents = [...state.uiEvents];
-      let added = false;
+      const added: OHEvent[] = [];
       let needsSort = false;
 
       for (const event of incoming) {
         const eventId = getEventId(event);
-        const isDuplicate = eventId !== undefined && eventIds.has(eventId);
-
-        if (!isDuplicate) {
-          added = true;
-          if (eventId !== undefined) {
-            eventIds.add(eventId);
-          }
-          if (
-            !needsSort &&
-            (needsSorting(events, event) || needsSorting(uiEvents, event))
-          ) {
-            needsSort = true;
-          }
-          events.push(event);
-          uiEvents = handleEventForUI(event, uiEvents);
+        if (eventId !== undefined) {
+          if (eventIds.has(eventId)) continue;
+          eventIds.add(eventId);
         }
+        if (
+          !needsSort &&
+          (needsSorting(events, event) || needsSorting(state.uiEvents, event))
+        ) {
+          needsSort = true;
+        }
+        events.push(event);
+        added.push(event);
       }
 
-      if (!added) {
+      if (added.length === 0) {
         return state;
       }
 
@@ -228,7 +266,8 @@ export const useEventStore = create<EventState>()((set) => ({
         ...state,
         events,
         eventIds,
-        uiEvents,
+        // One copy for the whole page instead of one per event.
+        uiEvents: handleEventsForUI(added, state.uiEvents),
       };
       // A batch that arrives in order needs no O(N log N) re-sort.
       return needsSort ? sortEventState(next) : next;

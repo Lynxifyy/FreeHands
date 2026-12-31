@@ -16,6 +16,11 @@ header {
 Strict-Transport-Security "max-age=31536000; includeSubDomains"
 X-Content-Type-Options "nosniff"
 Referrer-Policy "strict-origin-when-cross-origin"
+# Mirrors contentSecurityPolicy() in scripts/security-headers.mjs; keep
+# the two in step. Inline scripts stay allowed for the SPA build's
+# hydration context, and connect-src stays open because the app talks to
+# whichever agent server and cloud origin the user configures.
+Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob: data: https: http:; connect-src 'self' http: https: ws: wss:; manifest-src 'self'"
 }
 
 # The canvas is mounted under AGENT_CANVAS_BASE_PATH (default /canvas).

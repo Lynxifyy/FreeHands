@@ -184,7 +184,7 @@ It bundles the Canvas frontend, agent-server, automation service, and the
 coding agents (including OpenCode for Complex Code). For a production
 single-host deployment with automatic HTTPS, use
 [`deploy/cloud`](deploy/cloud/README.md): copy `.env.example` to `.env`, set
-`FREEFHANDS_DOMAIN`, and run `docker compose up -d`. For the frontend-only path,
+`FREEHANDS_DOMAIN`, and run `docker compose up -d`. For the frontend-only path,
 see [`deploy/static-cloud`](deploy/static-cloud/README.md).
 
 The optional `freehands-coding-tools` plugin adds 46 coding tools (git, tests,

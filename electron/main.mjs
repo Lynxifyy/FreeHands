@@ -295,15 +295,22 @@ function injectBundledNode() {
  */
 async function waitForUrl(url, timeoutMs = 120_000, intervalMs = 600) {
   const deadline = Date.now() + timeoutMs;
+  let lastError;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
       if (res.status < 500) return;
-    } catch {}
+      lastError = new Error(`HTTP ${res.status}`);
+    } catch (error) {
+      // Transient network / DNS / timeout — keep polling until the deadline,
+      // but remember why so a hang is diagnosable instead of silent.
+      lastError = error;
+    }
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error(
-    `Timed out waiting for ${url} to become ready (${timeoutMs / 1000}s).`,
+    `Timed out waiting for ${url} to become ready (${timeoutMs / 1000}s).` +
+      (lastError ? ` Last error: ${lastError.message}` : ""),
   );
 }
 

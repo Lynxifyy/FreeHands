@@ -10,7 +10,7 @@ import {
   TAG_CHIP_VALUE_MAX_LENGTH,
   truncateTagChipValue,
 } from "#/components/features/conversation-panel/conversation-card/conversation-tag-display";
-import { getDisplayConversationTags } from "#/api/agent-server-adapter";
+import { getDisplayConversationTags } from "#/api/conversation-tags";
 import { I18nKey } from "#/i18n/declaration";
 
 describe("truncateTagChipValue", () => {

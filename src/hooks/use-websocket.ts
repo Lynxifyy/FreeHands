@@ -56,11 +56,28 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       if (!key) return;
       const current = authenticatedRef.current;
       if (current?.socket === ws && current.key === key) return;
+      try {
+        sendWebSocketAuth(ws, key);
+      } catch {
+        // The socket started closing between the open event and this frame.
+        // Leave it unauthenticated: the replacement socket authenticates on
+        // its own open rather than being remembered as authenticated for a key
+        // it never received.
+        return;
+      }
       authenticatedRef.current = { socket: ws, key };
-      sendWebSocketAuth(ws, key);
     },
     [],
   );
+
+  // Cancels the current socket's handshake watchdog. Held in a ref so teardown
+  // (unmount, disconnect, replacement) can cancel it even when the socket never
+  // opens or closes.
+  const cancelHandshakeWatchdogRef = React.useRef<(() => void) | null>(null);
+  const cancelPendingHandshakeWatchdog = React.useCallback(() => {
+    cancelHandshakeWatchdogRef.current?.();
+    cancelHandshakeWatchdogRef.current = null;
+  }, []);
   React.useEffect(() => {
     const ws = wsRef.current;
     if (ws?.readyState !== WebSocket.OPEN) return;
@@ -92,7 +109,29 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       wsUrl = `${url}${separator}${params.toString()}`;
     }
 
-    const ws = new WebSocket(wsUrl);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (cause) {
+      // `new WebSocket()` throws a SyntaxError for a malformed URL (a
+      // conversation whose runtime URL is not known yet, for instance).
+      // Retrying the same URL cannot succeed, and an uncaught throw here would
+      // escape the reconnect timer, so report it and stop retrying.
+      const failure = cause instanceof Error ? cause : new Error(String(cause));
+      setError(failure);
+      setIsConnected(false);
+      setIsReconnecting(false);
+      shouldReconnectRef.current = false;
+      optionsRef.current?.onError?.(
+        typeof ErrorEvent === "function"
+          ? new ErrorEvent("error", {
+              message: failure.message,
+              error: failure,
+            })
+          : new Event("error"),
+      );
+      return;
+    }
     wsRef.current = ws;
     // Mark this WebSocket instance as allowed to reconnect
     allowedToReconnectRef.current.add(ws);
@@ -100,10 +139,17 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
     // Abort a socket stuck in CONNECTING so it can't hold Chrome's per-host
     // handshake lock indefinitely; its close flows into the reconnect path
     // below.
-    const cancelHandshakeWatchdog = startHandshakeWatchdog(ws);
+    const cancelWatchdog = startHandshakeWatchdog(ws);
+    cancelHandshakeWatchdogRef.current = cancelWatchdog;
+    const settleWatchdog = () => {
+      cancelWatchdog();
+      if (cancelHandshakeWatchdogRef.current === cancelWatchdog) {
+        cancelHandshakeWatchdogRef.current = null;
+      }
+    };
 
     ws.onopen = (event) => {
-      cancelHandshakeWatchdog();
+      settleWatchdog();
       authenticate(ws, optionsRef.current?.sessionApiKey);
       setIsConnected(true);
       setError(null); // Clear any previous errors
@@ -121,7 +167,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
     };
 
     ws.onclose = (event) => {
-      cancelHandshakeWatchdog();
+      settleWatchdog();
       // A replaced socket's close event arrives after the new socket is
       // already connecting/open. Ignore it completely: it must not reset the
       // live connection's state, schedule a reconnect, or notify consumers.
@@ -216,6 +262,9 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;
       }
+      // Cancel the handshake watchdog so it cannot outlive the socket it
+      // watches.
+      cancelPendingHandshakeWatchdog();
       // Close the WebSocket connection
       if (wsRef.current) {
         const { readyState } = wsRef.current;
@@ -232,12 +281,23 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
         wsRef.current = null;
       }
     };
-  }, [url, connectWebSocket]);
+  }, [url, connectWebSocket, cancelPendingHandshakeWatchdog]);
 
+  /**
+   * Send one frame. Returns whether it was handed to an open socket, so a
+   * caller can tell a dropped frame from a delivered one instead of assuming
+   * success.
+   */
   const sendMessage = React.useCallback(
-    (data: string | Blob | BufferSource) => {
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(data);
+    (data: string | Blob | BufferSource): boolean => {
+      const ws = wsRef.current;
+      if (ws?.readyState !== WebSocket.OPEN) return false;
+      try {
+        ws.send(data);
+        return true;
+      } catch {
+        // The socket can close between the readyState check and send().
+        return false;
       }
     },
     [],
@@ -246,6 +306,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
   const disconnect = React.useCallback(() => {
     shouldReconnectRef.current = false;
     setIsReconnecting(false);
+    cancelPendingHandshakeWatchdog();
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
@@ -264,7 +325,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
         ws.close();
       }
     }
-  }, []);
+  }, [cancelPendingHandshakeWatchdog]);
 
   const reconnect = React.useCallback(() => {
     shouldReconnectRef.current = true;
@@ -272,6 +333,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
     setAttemptCount(0);
     setIsReconnecting(true);
     setError(null);
+    cancelPendingHandshakeWatchdog();
 
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
@@ -296,7 +358,7 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
     } else {
       setIsReconnecting(false);
     }
-  }, [connectWebSocket, url]);
+  }, [connectWebSocket, url, cancelPendingHandshakeWatchdog]);
 
   return {
     isConnected,

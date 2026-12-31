@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { AuthConfigError } from "../auth.mjs";
 import { createControlPlane } from "../server.mjs";
 import { MemoryStore } from "../store.mjs";
+
+/** The configured PUBLIC_URL origin; every same-origin request carries it. */
+const PUBLIC_ORIGIN = "http://127.0.0.1";
+
+const devAuth = {
+  publicUrl: PUBLIC_ORIGIN,
+  devUser: "alice",
+  provider: "dev",
+  authorizeUrl: async (state) => `https://id.example/authorize?state=${state}`,
+  exchange: async () => ({
+    provider: "github",
+    subject: "42",
+    email: "bob@example.com",
+    name: "Bob",
+  }),
+};
 
 function cookieValue(response, name) {
   const cookies = response.headers.getSetCookie?.() ?? [];
@@ -16,21 +33,12 @@ describe("control plane", () => {
   let baseUrl;
 
   before(async () => {
-    const auth = {
-      publicUrl: "http://127.0.0.1",
-      devUser: "alice",
-      authorizeUrl: async (state) => `https://id.example/authorize?state=${state}`,
-      exchange: async () => ({
-        provider: "github",
-        subject: "42",
-        email: "bob@example.com",
-        name: "Bob",
-      }),
-    };
     server = createControlPlane({
       store,
-      auth,
-      env: { PUBLIC_URL: "http://127.0.0.1", NODE_ENV: "test" },
+      auth: devAuth,
+      env: { PUBLIC_URL: PUBLIC_ORIGIN, NODE_ENV: "test" },
+      // Login throttling has its own suite below; this one logs in often.
+      authRateLimit: 1000,
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -45,6 +53,8 @@ describe("control plane", () => {
       redirect: "manual",
       ...options,
       headers: {
+        // A browser sends Origin on every state-changing request.
+        origin: PUBLIC_ORIGIN,
         ...(cookie ? { cookie } : {}),
         ...(options.headers ?? {}),
       },
@@ -175,15 +185,17 @@ describe("control plane", () => {
 
   it("rejects an OAuth callback with a mismatched state", async () => {
     const auth = {
-      publicUrl: "http://127.0.0.1",
+      publicUrl: PUBLIC_ORIGIN,
       devUser: null,
+      provider: "github",
       authorizeUrl: async (state) => `https://id.example/authorize?state=${state}`,
       exchange: async () => ({ provider: "github", subject: "1" }),
     };
     const oauthServer = createControlPlane({
       store: new MemoryStore(),
       auth,
-      env: { PUBLIC_URL: "http://127.0.0.1" },
+      env: { PUBLIC_URL: PUBLIC_ORIGIN },
+      authRateLimit: 1000,
     });
     await new Promise((resolve) => oauthServer.listen(0, "127.0.0.1", resolve));
     const oauthBase = `http://127.0.0.1:${oauthServer.address().port}`;
@@ -205,5 +217,187 @@ describe("control plane", () => {
     } finally {
       await new Promise((resolve) => oauthServer.close(resolve));
     }
+  });
+
+  it("keeps an off-origin return_to on this origin", async () => {
+    for (const returnTo of ["//evil.example/x", "/\\evil.example", "/a\r\nSet-Cookie: x=1"]) {
+      const response = await request(
+        `/api/authenticate?return_to=${encodeURIComponent(returnTo)}`,
+      );
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("location"), "/");
+    }
+
+    const allowed = await request("/api/authenticate?return_to=%2Fcanvas%3Ftab%3Dchat");
+    assert.equal(allowed.headers.get("location"), "/canvas?tab=chat");
+  });
+
+  it("refuses a cookie-authenticated mutation with no Origin or Referer", async () => {
+    const cookie = await loginDev();
+    const response = await fetch(`${baseUrl}/api/organizations`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "No Origin" }),
+    });
+    assert.equal(response.status, 403);
+  });
+
+  it("accepts a same-origin Referer when Origin is absent", async () => {
+    const cookie = await loginDev();
+    const response = await fetch(`${baseUrl}/api/organizations`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "content-type": "application/json",
+        referer: `${PUBLIC_ORIGIN}/canvas`,
+      },
+      body: JSON.stringify({ name: "Referer Org" }),
+    });
+    assert.equal(response.status, 201);
+  });
+
+  it("refuses a cross-site login navigation", async () => {
+    const response = await request("/api/authenticate?return_to=/canvas", {
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+    assert.equal(response.status, 403);
+  });
+
+  it("rejects a malformed conversation id with a client error", async () => {
+    const cookie = await loginDev();
+    const response = await request("/api/v1/app-conversations/%E0%A4%A", {
+      method: "DELETE",
+      cookie,
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, "Invalid conversation id encoding");
+  });
+
+  it("refuses an invalid SESSION_TTL_SECONDS instead of issuing a NaN session", () => {
+    for (const value of ["30d", "0", "-5", "abc"]) {
+      assert.throws(
+        () =>
+          createControlPlane({
+            store: new MemoryStore(),
+            auth: devAuth,
+            env: { PUBLIC_URL: PUBLIC_ORIGIN, SESSION_TTL_SECONDS: value },
+          }),
+        (error) =>
+          error instanceof AuthConfigError &&
+          /SESSION_TTL_SECONDS/.test(error.message),
+        `expected ${JSON.stringify(value)} to be rejected`,
+      );
+    }
+  });
+
+  it("falls back to the default session lifetime when SESSION_TTL_SECONDS is empty", async () => {
+    const emptyTtlServer = createControlPlane({
+      store: new MemoryStore(),
+      auth: devAuth,
+      env: { PUBLIC_URL: PUBLIC_ORIGIN, SESSION_TTL_SECONDS: "" },
+      authRateLimit: 1000,
+    });
+    await new Promise((resolve) => emptyTtlServer.listen(0, "127.0.0.1", resolve));
+    const emptyTtlBase = `http://127.0.0.1:${emptyTtlServer.address().port}`;
+    try {
+      const response = await fetch(`${emptyTtlBase}/api/authenticate`, {
+        redirect: "manual",
+      });
+      assert.equal(response.status, 302);
+      const cookie = response.headers
+        .getSetCookie()
+        .find((value) => value.startsWith("fh_session="));
+      assert.match(cookie, /Max-Age=2592000/);
+    } finally {
+      await new Promise((resolve) => emptyTtlServer.close(resolve));
+    }
+  });
+
+  it("hides internal error details from 5xx responses", async (t) => {
+    t.mock.method(console, "error", () => {});
+    const failingStore = Object.create(store);
+    failingStore.listConversations = async () => {
+      throw new Error("connect ECONNREFUSED 10.1.2.3:5432 user=postgres");
+    };
+    const failingServer = createControlPlane({
+      store: failingStore,
+      auth: devAuth,
+      env: { PUBLIC_URL: PUBLIC_ORIGIN, NODE_ENV: "test" },
+    });
+    await new Promise((resolve) => failingServer.listen(0, "127.0.0.1", resolve));
+    const failingBase = `http://127.0.0.1:${failingServer.address().port}`;
+    try {
+      const cookie = await loginDev();
+      const response = await fetch(`${failingBase}/api/v1/app-conversations`, {
+        headers: { cookie, origin: PUBLIC_ORIGIN },
+      });
+      assert.equal(response.status, 500);
+      assert.deepEqual(await response.json(), {
+        error: "Internal server error",
+      });
+    } finally {
+      await new Promise((resolve) => failingServer.close(resolve));
+    }
+  });
+});
+
+describe("login throttling", () => {
+  let server;
+  let baseUrl;
+  let clock = 0;
+
+  before(async () => {
+    server = createControlPlane({
+      store: new MemoryStore(),
+      auth: devAuth,
+      env: { PUBLIC_URL: PUBLIC_ORIGIN, NODE_ENV: "test" },
+      now: () => clock,
+      authRateLimit: 2,
+      authRateWindowMs: 60_000,
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const login = (headers = {}) =>
+    fetch(`${baseUrl}/api/authenticate`, {
+      redirect: "manual",
+      headers: { origin: PUBLIC_ORIGIN, ...headers },
+    });
+
+  it("answers 429 with Retry-After once a client exceeds the window", async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      assert.equal((await login()).status, 302);
+    }
+
+    const limited = await login();
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).error, "Too many authentication attempts");
+    assert.equal(limited.headers.get("retry-after"), "60");
+  });
+
+  it("throttles the callback alongside the login route", async () => {
+    const throttled = await fetch(
+      `${baseUrl}/api/authenticate/callback?code=abc&state=wrong`,
+      { redirect: "manual" },
+    );
+
+    assert.equal(throttled.status, 429);
+  });
+
+  it("tracks clients separately", async () => {
+    const other = await login({ "x-forwarded-for": "203.0.113.7" });
+
+    assert.equal(other.status, 302);
+  });
+
+  it("forgets the window once it elapses", async () => {
+    clock += 60_000;
+
+    assert.equal((await login()).status, 302);
   });
 });

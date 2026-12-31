@@ -7,6 +7,7 @@ import { useDeviceFlow, type DeviceFlowStatus } from "#/hooks/use-device-flow";
 import type { CloudConnectionSource } from "#/services/cloud-funnel-analytics";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
+import { openControllablePopup } from "#/utils/open-controllable-popup";
 
 type DeviceFlowButtonVariant =
   | "primary"
@@ -151,12 +152,9 @@ export function DeviceFlowAuth({
       return; // Invalid URL, don't proceed
     }
 
-    // Open popup immediately on user click to avoid popup blocker
-    // Start with about:blank and update URL once we have verification URL
-    // Note: We intentionally don't use "noopener" here because we need to
-    // maintain a reference to update the popup's location when the
-    // verification URL becomes available
-    popupRef.current = window.open("about:blank", "_blank");
+    // Open popup immediately on user click to avoid popup blocker, then point
+    // it at the verification URL once the device flow returns one.
+    popupRef.current = openControllablePopup();
 
     if (!popupRef.current) {
       // Popup was blocked - flow will still work, user can click manual link

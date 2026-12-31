@@ -21,6 +21,7 @@ import type {
   MCPOAuthStatusResponse,
   MCPServerConfig,
 } from "#/types/mcp-server";
+import { openControllablePopup } from "#/utils/open-controllable-popup";
 import { redactMcpSecrets } from "#/utils/redact-mcp-secrets";
 import { substituteRedactedMcpCredentials } from "./mcp-redacted-credentials";
 
@@ -353,7 +354,7 @@ class McpService {
       finalizeMcpTestResponse(result, validation, [server]);
     // Opened synchronously inside the click handler so popup blockers allow
     // it; every failure path below closes it again.
-    let popup: Window | null = window.open("about:blank", "_blank");
+    let popup: Window | null = openControllablePopup();
     if (!popup) {
       return finalize({
         ok: false,

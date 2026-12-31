@@ -65,9 +65,10 @@ const initialState: DeviceFlowState = {
  * // Start auth
  * start("https://app.all-hands.dev");
  *
- * // Open browser when awaiting
+ * // Open browser when awaiting — no handle is kept, so no popup opener to
+ * // sever; use `openControllablePopup()` when the flow must drive the tab.
  * if (status === "awaiting_authorization" && verificationUrl) {
- *   window.open(verificationUrl, "_blank");
+ *   window.open(verificationUrl, "_blank", "noopener,noreferrer");
  * }
  *
  * // Use API key on success

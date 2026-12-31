@@ -143,6 +143,29 @@ describe("useEventStore", () => {
     ]);
   });
 
+  it("orders events by instant when timestamps carry different offsets", () => {
+    const { result } = renderHook(() => useEventStore());
+
+    // The second event is an hour earlier in time but sorts later as text
+    // (`01:00:00+05:00` > `00:00:00Z`), so a string comparison both misses
+    // that it is out of order and orders it wrongly.
+    const zulu = makeUserMessageEvent("evt-zulu", "2024-01-01T00:00:00Z");
+    const offset = makeUserMessageEvent(
+      "evt-offset",
+      "2024-01-01T01:00:00+05:00",
+    );
+
+    act(() => {
+      result.current.addEvent(zulu);
+      result.current.addEvent(offset);
+    });
+
+    expect(result.current.events.map((event) => event.id)).toEqual([
+      "evt-offset",
+      "evt-zulu",
+    ]);
+  });
+
   it("should de-duplicate events on bulk add", () => {
     const { result } = renderHook(() => useEventStore());
 
