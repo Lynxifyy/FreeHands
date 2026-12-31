@@ -37,6 +37,8 @@ describe("control plane", () => {
       store,
       auth: devAuth,
       env: { PUBLIC_URL: PUBLIC_ORIGIN, NODE_ENV: "test" },
+      // Login throttling has its own suite below; this one logs in often.
+      authRateLimit: 1000,
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -193,6 +195,7 @@ describe("control plane", () => {
       store: new MemoryStore(),
       auth,
       env: { PUBLIC_URL: PUBLIC_ORIGIN },
+      authRateLimit: 1000,
     });
     await new Promise((resolve) => oauthServer.listen(0, "127.0.0.1", resolve));
     const oauthBase = `http://127.0.0.1:${oauthServer.address().port}`;
@@ -292,6 +295,7 @@ describe("control plane", () => {
       store: new MemoryStore(),
       auth: devAuth,
       env: { PUBLIC_URL: PUBLIC_ORIGIN, SESSION_TTL_SECONDS: "" },
+      authRateLimit: 1000,
     });
     await new Promise((resolve) => emptyTtlServer.listen(0, "127.0.0.1", resolve));
     const emptyTtlBase = `http://127.0.0.1:${emptyTtlServer.address().port}`;
@@ -334,5 +338,66 @@ describe("control plane", () => {
     } finally {
       await new Promise((resolve) => failingServer.close(resolve));
     }
+  });
+});
+
+describe("login throttling", () => {
+  let server;
+  let baseUrl;
+  let clock = 0;
+
+  before(async () => {
+    server = createControlPlane({
+      store: new MemoryStore(),
+      auth: devAuth,
+      env: { PUBLIC_URL: PUBLIC_ORIGIN, NODE_ENV: "test" },
+      now: () => clock,
+      authRateLimit: 2,
+      authRateWindowMs: 60_000,
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const login = (headers = {}) =>
+    fetch(`${baseUrl}/api/authenticate`, {
+      redirect: "manual",
+      headers: { origin: PUBLIC_ORIGIN, ...headers },
+    });
+
+  it("answers 429 with Retry-After once a client exceeds the window", async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      assert.equal((await login()).status, 302);
+    }
+
+    const limited = await login();
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).error, "Too many authentication attempts");
+    assert.equal(limited.headers.get("retry-after"), "60");
+  });
+
+  it("throttles the callback alongside the login route", async () => {
+    const throttled = await fetch(
+      `${baseUrl}/api/authenticate/callback?code=abc&state=wrong`,
+      { redirect: "manual" },
+    );
+
+    assert.equal(throttled.status, 429);
+  });
+
+  it("tracks clients separately", async () => {
+    const other = await login({ "x-forwarded-for": "203.0.113.7" });
+
+    assert.equal(other.status, 302);
+  });
+
+  it("forgets the window once it elapses", async () => {
+    clock += 60_000;
+
+    assert.equal((await login()).status, 302);
   });
 });

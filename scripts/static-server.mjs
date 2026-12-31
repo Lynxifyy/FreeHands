@@ -37,6 +37,7 @@ import { pathToFileURL } from "node:url";
 import sirv from "sirv";
 
 import { applySessionKeyPolicy, DEFAULT_BIND_HOST } from "./bind-host.mjs";
+import { applySecurityHeaders } from "./security-headers.mjs";
 import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
   createProxyHandlers,
@@ -642,8 +643,7 @@ function redirectToMountedPath(req, res, urlPath, basePath) {
 }
 
 function setStaticHeaders(res, pathname) {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  applySecurityHeaders(res);
   const extension = extname(pathname).toLowerCase();
   if (extension === ".js" || extension === ".mjs") {
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
@@ -706,6 +706,10 @@ async function handleStatic(
 ) {
   const urlPath = parseUrlPath(req, res);
   if (urlPath === null) return;
+
+  // The app shell is served from here, and the injected index HTML bypasses
+  // sirv's `setHeaders`, so the guards are set once for the whole handler.
+  applySecurityHeaders(res);
 
   if (!isMountedPath(urlPath, basePath)) {
     if (matchesAnyPrefix(urlPath, rejectPrefixes)) {

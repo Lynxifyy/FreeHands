@@ -12,6 +12,9 @@ const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const MAX_BODY_BYTES = 1024 * 1024;
 /** Methods that browsers may issue cross-site without a CORS preflight. */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Login attempts one client may make per window before it gets a 429. */
+const AUTH_RATE_LIMIT = 20;
+const AUTH_RATE_WINDOW_MS = 60_000;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -142,6 +145,46 @@ function decodePathSegment(value, name) {
   }
 }
 
+/**
+ * Fixed-window counter keyed by client. Enough to keep a login endpoint from
+ * being used as a password/authorization-code guessing oracle: state and code
+ * are single-use, so the cost of an unthrottled loop is IdP traffic and log
+ * noise, and a legitimate visitor never comes close to the limit.
+ */
+function createRateLimiter({ limit, windowMs, now }) {
+  const windows = new Map();
+
+  return {
+    /** Seconds to wait when the client is over the limit, else 0. */
+    take(key) {
+      const at = now();
+      const current = windows.get(key);
+      if (!current || at >= current.resetAt) {
+        // Amortised cleanup: an unbounded map is a memory leak with an
+        // attacker-controlled key (the client address).
+        if (windows.size > 10_000) {
+          for (const [k, v] of windows) {
+            if (at >= v.resetAt) windows.delete(k);
+          }
+        }
+        windows.set(key, { count: 1, resetAt: at + windowMs });
+        return 0;
+      }
+      current.count += 1;
+      if (current.count <= limit) return 0;
+      return Math.max(1, Math.ceil((current.resetAt - at) / 1000));
+    },
+  };
+}
+
+/** The client address, honouring the proxy hop Caddy appends. */
+function clientKey(req) {
+  const forwarded = req.headers["x-forwarded-for"];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const hop = first?.split(",")[0]?.trim();
+  return hop || req.socket?.remoteAddress || "unknown";
+}
+
 /** A positive integer of seconds, or `fallback` when unset. */
 function positiveSeconds(value, fallback, name) {
   if (value === undefined || value === null || value === "") return fallback;
@@ -167,6 +210,8 @@ export function createControlPlane({
   auth = createAuth(),
   env = process.env,
   now = () => Date.now(),
+  authRateLimit = AUTH_RATE_LIMIT,
+  authRateWindowMs = AUTH_RATE_WINDOW_MS,
 }) {
   const publicUrl = (env.PUBLIC_URL ?? auth.publicUrl ?? "http://localhost:8787").replace(/\/+$/, "");
   const secureCookies = publicUrl.startsWith("https://");
@@ -175,6 +220,18 @@ export function createControlPlane({
     DEFAULT_SESSION_TTL_SECONDS,
     "SESSION_TTL_SECONDS",
   );
+  const authRateLimiter = createRateLimiter({
+    limit: authRateLimit,
+    windowMs: authRateWindowMs,
+    now,
+  });
+
+  function assertWithinAuthRateLimit(req, res) {
+    const retryAfter = authRateLimiter.take(clientKey(req));
+    if (!retryAfter) return;
+    res.setHeader("retry-after", String(retryAfter));
+    throw new HttpError(429, "Too many authentication attempts");
+  }
 
   /**
    * Refuse a request that a browser reports as coming from another origin.
@@ -356,10 +413,12 @@ export function createControlPlane({
     }
 
     if (path === "/api/authenticate" && (method === "GET" || method === "POST")) {
+      assertWithinAuthRateLimit(req, res);
       await login(req, res, url);
       return;
     }
     if (path === "/api/authenticate/callback" && method === "GET") {
+      assertWithinAuthRateLimit(req, res);
       await callback(req, res, url);
       return;
     }
