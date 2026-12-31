@@ -76,6 +76,15 @@ import { Divider } from "#/ui/divider";
 import { cn } from "#/utils/utils";
 import { DraftRunsPage, DraftStatusBar } from "./automation-draft-runs";
 import {
+  DEFAULT_EVENT_SOURCE,
+  MAIN_PY_FILENAME,
+  buildDefaultEventTestPayload,
+  buildStarterPython,
+  deriveName,
+  existingTarballDisplayName,
+  parseEventTestPayload,
+} from "./automation-setup-form";
+import {
   DEFAULT_CUSTOM_SCHEDULE,
   DEFAULT_EVENT_KEY,
   DEFAULT_TIME,
@@ -120,11 +129,9 @@ import {
 import { setupDraftFromAutomation } from "#/utils/automation-edit-draft";
 
 const DEFAULT_TIMEZONE = "America/New_York";
-const DEFAULT_EVENT_SOURCE = "github";
 /** Used when the deployment has not advertised its event sources yet. */
 const FALLBACK_EVENT_SOURCES = ["github", "gitlab", "slack", "linear", "jira"];
 const DEFAULT_CUSTOM_ENTRYPOINT = "python3 main.py";
-const MAIN_PY_FILENAME = "main.py";
 const DEFAULT_CUSTOM_SETUP_SCRIPT_PATH = "setup.sh";
 const DEFAULT_CUSTOM_SETUP_SCRIPT = `#!/usr/bin/env bash
 :
@@ -238,39 +245,6 @@ interface AutomationSetupPanelProps {
   reserveComposerSpace?: boolean;
 }
 
-function titleCase(value: string): string {
-  return value
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 4)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
-}
-
-function deriveName(prompt: string): string {
-  const withoutLead = prompt
-    .replace(/^create\s+(an?\s+)?automation\s+(that|to)?\s*/i, "")
-    .replace(/[.!?].*$/, "")
-    .trim();
-  const name = titleCase(withoutLead || prompt);
-  return name || "New Automation";
-}
-
-function buildStarterPython(prompt: string): string {
-  return `import json\nimport os\nimport urllib.request\n\n\ndef fire_callback(status="COMPLETED", error=None):\n    url = os.environ.get("AUTOMATION_CALLBACK_URL", "")\n    if not url:\n        return\n    body = {"status": status, "run_id": os.environ.get("AUTOMATION_RUN_ID", "")}\n    if error:\n        body["error"] = error\n    request = urllib.request.Request(\n        url,\n        data=json.dumps(body).encode(),\n        headers={\n            "Content-Type": "application/json",\n            "Authorization": f"Bearer {os.environ.get('AUTOMATION_CALLBACK_API_KEY', '')}",\n        },\n    )\n    urllib.request.urlopen(request, timeout=10)\n\n\ndef main():\n    prompt = ${JSON.stringify(prompt)}\n    print(f"Automation prompt: {prompt}")\n\n\nif __name__ == "__main__":\n    try:\n        main()\n        fire_callback("COMPLETED")\n    except Exception as exc:\n        fire_callback("FAILED", str(exc))\n        raise\n`;
-}
-
-function existingTarballDisplayName(path: string): string {
-  const trimmed = path.trim();
-  if (!trimmed) return "";
-  const name = trimmed.split("/").filter(Boolean).pop() ?? trimmed;
-  try {
-    return decodeURIComponent(name);
-  } catch {
-    return name;
-  }
-}
-
 function sortFieldsByRenderOrder(
   fields: AutomationSetupField[],
 ): AutomationSetupField[] {
@@ -290,35 +264,6 @@ function shouldCharacterStreamField(
 
 function streamingHighlightClassName(isStreaming: boolean) {
   return isStreaming ? streamingFieldHighlightClassName : undefined;
-}
-
-function buildDefaultEventTestPayload(
-  eventSource: string = DEFAULT_EVENT_SOURCE,
-  eventKey: string = DEFAULT_EVENT_KEY,
-): string {
-  return `${JSON.stringify(
-    {
-      source: eventSource || DEFAULT_EVENT_SOURCE,
-      event: eventKey || DEFAULT_EVENT_KEY,
-      action: "test",
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function parseEventTestPayload(value: string): Record<string, unknown> | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 function buildInitialForm(
