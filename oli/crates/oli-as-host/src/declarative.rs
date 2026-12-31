@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 pub enum SkillError {
     #[error("unknown skill tool `{0}`")]
     UnknownTool(String),
+    #[error("skill `{skill}` failed: {message}")]
+    Script { skill: String, message: String },
     #[error("step {index} of `{tool}` failed: {message}")]
     Step { tool: String, index: usize, message: String },
     #[error("cannot resolve `{0}`")]

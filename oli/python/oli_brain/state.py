@@ -7,6 +7,7 @@ is actually open instead of being classified as a fresh request.
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
@@ -224,7 +225,7 @@ class DialogueManager:
 # Slots each intent needs before it can act, in the order to ask for them.
 REQUIRED_SLOTS: dict[str, tuple[str, ...]] = {
     Intent.READ_FILE: ("path",),
-    Intent.PATCH_EDIT: ("path", "instruction"),
+    Intent.PATCH_EDIT: ("path", "find"),
     Intent.EXPLAIN_SYMBOL: ("symbol_or_path",),
     Intent.GIT_COMMIT: ("message",),
     Intent.RUN_TESTS: (),
@@ -241,6 +242,22 @@ REQUIRED_SLOTS: dict[str, tuple[str, ...]] = {
     Intent.CONFIRM: (),
     Intent.UNKNOWN: (),
 }
+
+
+# `patch_file` is literal, so the only phrasing that can become a patch names
+# both sides of the replacement.
+PATCH_PAIR = re.compile(
+    r"\b(?:replace|change|swap)\s+(?P<find>.+?)\s+(?:with|to|into|for)\s+(?P<replace>.+?)"
+    r"(?:\s+(?:in|inside|at)\s+\S+)?\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _unquote(text: str) -> str:
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'`":
+        return text[1:-1]
+    return text
 
 
 def fill_slots(intent: str, text: str, entities: Entities, context: ContextTracker) -> dict:
@@ -272,8 +289,10 @@ def fill_slots(intent: str, text: str, entities: Entities, context: ContextTrack
 
     if intent == Intent.PATCH_EDIT:
         slots["instruction"] = text.strip()
-        if entities.quoted:
-            slots["replacement"] = entities.quoted[0]
+        pair = PATCH_PAIR.search(text)
+        if pair:
+            slots["find"] = _unquote(pair.group("find"))
+            slots["replace"] = _unquote(pair.group("replace"))
 
     if intent == Intent.GIT_COMMIT:
         quoted = entities.quoted[0] if entities.quoted else None

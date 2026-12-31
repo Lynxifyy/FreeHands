@@ -128,7 +128,7 @@ class BrainServiceTest(unittest.TestCase):
         # Act
         response = self.core.call(
             "brain.handle_turn",
-            {"text": "fix the sidebar link in src/sidebar.tsx"},
+            {"text": "replace settings/agents with settings/oli in src/sidebar.tsx"},
         )
 
         # Assert: the engine parked at the confirmation gate.
@@ -144,6 +144,18 @@ class BrainServiceTest(unittest.TestCase):
         # Assert: only now does an apply run, and the gate is released.
         self.assertTrue(confirmed["result"]["ok"])
         self.assertIsNone(self.brain.dialogue.pending)
+
+    def test_a_vague_edit_asks_for_both_sides_instead_of_a_fake_patch(self) -> None:
+        # Act
+        response = self.core.call(
+            "brain.handle_turn",
+            {"text": "fix the sidebar link in src/sidebar.tsx"},
+        )
+
+        # Assert: no empty diff is offered for approval.
+        self.assertEqual(self.core.notifications("agent.diff"), [])
+        self.assertIn("replace", response["result"]["message"])
+        self.assertEqual(response["result"]["phase"], "awaiting_confirmation")
 
     def test_cancel_returns_to_idle(self) -> None:
         self.core.call("brain.handle_turn", {"text": "run the test suite"})

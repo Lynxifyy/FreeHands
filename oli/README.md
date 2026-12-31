@@ -20,7 +20,7 @@ page in the web UI.
 |---|---|---|
 | `crates/oli-ipc` | Rust | JSON-RPC 2.0 framing, shared by every layer |
 | `crates/oli-core` | Rust | permission gate, tools, phase machine, brain supervisor, WebSocket bridge |
-| `crates/oli-as-host` | Rust | `skill.toml` manifests, hot reload, declarative step chains, AngelScript probe |
+| `crates/oli-as-host` | Rust + C++ | `skill.toml` manifests, hot reload, declarative step chains, embedded AngelScript engine |
 | `crates/oli-tui` | Rust | terminal UI rendering and animation clock |
 | `python/oli_brain` | Python | tokenising, intent classification, slots, dialogue FSM, SQLite FTS5 retrieval, templates |
 | `skills/` | TOML + AngelScript | example skills |
@@ -75,16 +75,17 @@ instead of inventing an explanation.
   Novel requests are reported as unrecognised rather than answered with a guess.
 - **Patch generation is literal.** `patch_file` takes an exact `find`/`replace`
   pair or a unified diff. It will not synthesise a semantic edit from prose.
-- **AngelScript is not linked in this build.** Manifests, hot reload, hooks and
-  declarative `[[tools]]` chains all work; `scripts.entry` is reported as
-  unavailable and never silently skipped. See `skills/README.md`.
+- **Scripts run on an embedded engine, not a language model.** AngelScript
+  2.38.0 is compiled into `oli-as-host`; `scripts.entry` really executes, its
+  tool calls pass the permission gate, and every run is bounded by a line budget
+  and a wall-clock timeout. See `skills/README.md` for the script API.
 - **Retrieval is lexical.** BM25 over 40-line chunks with a substring fallback;
   there are no embeddings.
 
 ## Tests
 
 ```bash
-cargo test                     # 55 unit + 2 integration (spawns the real brain)
+cargo test                     # unit, PTY, skill-script and brain integration suites
 python3 -m unittest discover -s python/tests -t python
 ```
 

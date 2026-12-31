@@ -150,10 +150,14 @@ def build_plan(intent: str, slots: dict, *, default_limit: int = 8) -> Plan:
                 tool="patch_file",
                 args={
                     "path": slots.get("path", ""),
-                    "instruction": slots.get("instruction", ""),
+                    "find": slots.get("find", ""),
+                    "replace": slots.get("replace", ""),
                     "dry_run": True,
                 },
-                reason="Compute the patch and show it before writing",
+                reason=(
+                    f"Replace {slots.get('find', '')!r} with "
+                    f"{slots.get('replace', '')!r}"
+                ),
                 scope=SCOPE_WRITE,
                 requires_confirmation=True,
             )

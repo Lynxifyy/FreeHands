@@ -51,14 +51,40 @@ A skill can only use what the session granted. `oli` starts with
 `fs:read`, `fs:write`, `git:read`, `git:write`, `shell:exec`; `--read-only`
 removes the write and shell scopes, and no manifest can add them back.
 
-## Scripting status
+## Scripting
 
-`scripts.entry` is where logic lives that a step chain cannot express. This build
-ships the manifest, the hot-reload watcher, the hook list and the declarative
-executor. It does **not** link the AngelScript runtime: `skills.list` reports the
-VM state (`angelscript unavailable: ...`), and an entry point is never executed
-silently. To wire a runtime, set `OLI_ANGELSCRIPT_DIR` to a directory containing
-`libangelscript.so`; the host probes it by loading it, and still refuses to claim
-a script ran until the `angelscript` binding feature is compiled in.
+`scripts.entry` is where logic lives that a step chain cannot express. The engine
+is compiled into `oli-as-host` (AngelScript 2.38.0), so an entry point really
+runs: `skills.list` reports `angelscript 2.38.0 (embedded)`, and a script that
+fails to compile fails the invocation instead of falling back silently.
 
-Declarative `[[tools]]` chains are unaffected: they run in every build.
+### Contract
+
+```angelscript
+string on_tool(const string &in tool, const string &in args_json)
+```
+
+The host passes the tool name and the caller's arguments as JSON, and expects the
+result as a string; anything that parses as JSON is returned to the caller as
+JSON, otherwise as a string. Logs the script emits come back next to the value
+under `script_logs`.
+
+### Bound globals
+
+| Function | Use |
+|---|---|
+| `string invoke_tool(tool, args_json)` | Run a declared tool. The permission gate is asked first; a refusal comes back as an error string the script can inspect. |
+| `void log(level, message)` | Attach a line to `script_logs` (`info`, `warn`, `error`). |
+| `string get_ctx(key)` | Read `skill`, `tool`, `entry` or `directory`. |
+| `string json_escape(text)` | Escape a value before building a JSON argument. |
+| `string json_field(json, key)` | Read a flat string field out of the arguments. |
+
+### Budgets
+
+Every run is bounded by `ScriptBudget` (line count and wall clock), enforced from
+the engine's line callback, so a `while (true)` is aborted with
+`script exceeded its line budget` instead of hanging the host.
+
+Declarative `[[tools]]` chains are the fallback: they run when a skill has no
+`scripts.entry`, when the entry file is missing, or when the host was built
+without an engine.

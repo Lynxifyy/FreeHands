@@ -49,6 +49,26 @@ class SlotFillingTest(unittest.TestCase):
         self.assertEqual(slots["path"], "sidebar-rail-body.tsx")
         self.assertEqual(slots["instruction"], text)
 
+    def test_patch_edit_reads_a_literal_find_and_replace_pair(self) -> None:
+        text = "replace settings/agents with settings/oli in src/sidebar.tsx"
+        slots = fill_slots(
+            Intent.PATCH_EDIT, text, detect_entities(text), ContextTracker()
+        )
+
+        self.assertEqual(slots["path"], "src/sidebar.tsx")
+        self.assertEqual(slots["find"], "settings/agents")
+        self.assertEqual(slots["replace"], "settings/oli")
+        self.assertEqual(missing_slots(Intent.PATCH_EDIT, slots), ())
+
+    def test_patch_edit_strips_quotes_from_the_pair(self) -> None:
+        text = 'replace "SIDEBAR$OLI" with "OLI$SIDEBAR" in src/routes.tsx'
+        slots = fill_slots(
+            Intent.PATCH_EDIT, text, detect_entities(text), ContextTracker()
+        )
+
+        self.assertEqual(slots["find"], "SIDEBAR$OLI")
+        self.assertEqual(slots["replace"], "OLI$SIDEBAR")
+
     def test_search_query_drops_intent_words(self) -> None:
         text = "where is the oli route registered"
         slots = fill_slots(

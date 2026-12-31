@@ -39,22 +39,48 @@ pub struct SkillHost {
     skills: BTreeMap<String, LoadedSkill>,
     pub diagnostics: Vec<String>,
     vm: Option<vm::AsVm>,
+    pub script_budget: vm::ScriptBudget,
 }
 
 impl SkillHost {
     pub fn new() -> Self {
-        Self { skills: BTreeMap::new(), diagnostics: Vec::new(), vm: None }
+        Self {
+            skills: BTreeMap::new(),
+            diagnostics: Vec::new(),
+            vm: None,
+            script_budget: vm::ScriptBudget::default(),
+        }
     }
 
     pub fn with_vm(vm: vm::AsVm) -> Self {
-        Self { skills: BTreeMap::new(), diagnostics: Vec::new(), vm: Some(vm) }
+        Self {
+            skills: BTreeMap::new(),
+            diagnostics: Vec::new(),
+            vm: Some(vm),
+            script_budget: vm::ScriptBudget::default(),
+        }
+    }
+
+    /// A host with the vendored AngelScript engine started. If the engine cannot
+    /// start, the reason is recorded in `diagnostics` and reported through
+    /// `summaries()`; declarative steps still run.
+    pub fn with_embedded_vm() -> Self {
+        match vm::AsVm::embedded() {
+            Some(vm) => Self::with_vm(vm),
+            None => {
+                let mut host = Self::new();
+                host.diagnostics
+                    .push("the embedded AngelScript engine did not start".to_owned());
+                host
+            }
+        }
     }
 
     fn scripting_state(&self) -> String {
         match &self.vm {
             Some(vm) => vm.state().describe(),
             None => vm::AsVmState::Unavailable {
-                reason: "no AngelScript runtime configured; declarative steps only".to_owned(),
+                reason: "no script engine in this host; declarative steps only".to_owned(),
             }
             .describe(),
         }
@@ -161,7 +187,7 @@ impl SkillHost {
     }
 
     pub fn invoke(
-        &self,
+        &mut self,
         skill_id: &str,
         tool: &str,
         args: &serde_json::Value,
@@ -171,7 +197,54 @@ impl SkillHost {
             .skills
             .get(skill_id)
             .ok_or_else(|| SkillError::UnknownTool(format!("{skill_id}::{tool}")))?;
-        declarative::execute(&skill.manifest, tool, args, runner)
+        let directory = skill.directory.clone();
+        let manifest = skill.manifest.clone();
+
+        // A declared entry point is the skill's real logic; the declarative chain
+        // is the fallback when there is no script or no engine.
+        if let Some(entry) = manifest.scripts.entry.clone() {
+            let path = directory.join(&entry);
+            if path.is_file() {
+                if let Some(vm) = self.vm.as_mut() {
+                    let source = std::fs::read_to_string(&path).map_err(|error| {
+                        SkillError::Script {
+                            skill: skill_id.to_owned(),
+                            message: format!("cannot read {entry}: {error}"),
+                        }
+                    })?;
+                    vm.set_context(&[
+                        ("skill", skill_id),
+                        ("tool", tool),
+                        ("entry", &entry),
+                        ("directory", &directory.to_string_lossy()),
+                    ]);
+                    let args_json = args.to_string();
+                    let budget = self.script_budget;
+                    let (value, logs) =
+                        vm::run_skill_script(vm, &source, (tool, &args_json), runner, budget)
+                            .map_err(|message| SkillError::Script {
+                                skill: skill_id.to_owned(),
+                                message,
+                            })?;
+                    return Ok(attach_logs(value, logs));
+                }
+            }
+        }
+        declarative::execute(&manifest, tool, args, runner)
+    }
+}
+
+/// Keep script logs next to the value they explain instead of dropping them.
+fn attach_logs(value: serde_json::Value, logs: Vec<String>) -> serde_json::Value {
+    if logs.is_empty() {
+        return value;
+    }
+    match value {
+        serde_json::Value::Object(mut map) => {
+            map.insert("script_logs".to_owned(), serde_json::json!(logs));
+            serde_json::Value::Object(map)
+        }
+        other => serde_json::json!({ "value": other, "script_logs": logs }),
     }
 }
 
@@ -252,7 +325,7 @@ mod tests {
 
     #[test]
     fn invoke_rejects_a_skill_that_is_not_loaded() {
-        let host = SkillHost::new();
+        let mut host = SkillHost::new();
         let mut recorder = Recorder;
 
         let error = host.invoke("ghost", "run", &json!({}), &mut recorder).expect_err("reject");
@@ -261,15 +334,19 @@ mod tests {
     }
 
     #[test]
-    fn summaries_state_that_scripting_is_not_live() {
+    fn summaries_report_the_embedded_engine() {
         let temp = tempfile::tempdir().expect("tempdir");
         write_skill(temp.path(), "alpha", "\"alpha\"");
-        let mut host = SkillHost::new();
+        let mut host = SkillHost::with_embedded_vm();
         host.load_dir(temp.path());
 
         let summary = &host.summaries()[0];
 
-        assert!(summary.scripting.contains("unavailable"));
+        assert!(
+            summary.scripting.contains("angelscript 2.38.0"),
+            "got: {}",
+            summary.scripting
+        );
         assert_eq!(summary.permissions, vec!["fs:read".to_owned()]);
         assert_eq!(summary.tools, vec!["run".to_owned()]);
     }

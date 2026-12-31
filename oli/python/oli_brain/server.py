@@ -197,11 +197,15 @@ class Brain:
             chunks = self.index.search(text, limit=4)
             options = [chunk.path for chunk in chunks]
 
-        question = (
-            f"Which file should I use for `{slot}`?"
-            if options
-            else f"I need a `{slot}` before I can continue."
-        )
+        if slot == "find":
+            question = (
+                "What should I replace? Name both sides, for example "
+                "`replace Teh with The in README.md`."
+            )
+        elif options:
+            question = f"Which file should I use for `{slot}`?"
+        else:
+            question = f"I need a `{slot}` before I can continue."
         proposal = self.dialogue.ask_slot(question, intent, slots, options)
         message = templates.render_clarification(question, options)
         self._notify_phase(PHASE_AWAITING, "Waiting for your confirmation")
@@ -257,7 +261,13 @@ class Brain:
                     slots=slots,
                 )
             )
-            preview = self._preview_patch(plan)
+            preview, failure = self._preview_patch(plan)
+            if failure is not None:
+                self.dialogue.clear()
+                self._notify_phase(PHASE_ERROR, "Tool failed")
+                message = f"`patch_file` failed: {failure}"
+                self._message(message)
+                return TurnOutcome(message, PHASE_ERROR)
             message = templates.render_patch_preview(
                 preview["patch_id"], preview["path"], preview["diff"]
             )
@@ -303,7 +313,9 @@ class Brain:
         self._message(message)
         return TurnOutcome(message)
 
-    def _preview_patch(self, plan: Plan) -> dict:
+    def _preview_patch(self, plan: Plan) -> tuple[dict, str | None]:
+        """Dry-run the patch. A dry run that fails is a failure, not a preview:
+        proposing an empty diff would ask the user to approve nothing."""
         call = plan.calls[-1]
         result = self._invoke(call.tool, call.args, call.reason)
         self._notify_trace(
@@ -314,9 +326,11 @@ class Brain:
             summary="dry run" if result.ok else "failed",
             output_preview=result.output[:600],
         )
+        if not result.ok:
+            return {}, result.error or "the dry run failed"
         payload = _parse_patch_output(result.output)
         payload.setdefault("path", call.args.get("path", ""))
-        return payload
+        return payload, None
 
     def _compose(self, intent: str, slots: dict, outputs: dict[str, str]) -> str:
         turn = self.turns
