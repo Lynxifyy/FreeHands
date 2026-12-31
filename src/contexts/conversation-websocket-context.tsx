@@ -19,19 +19,9 @@ import { useErrorMessageStore } from "#/stores/error-message-store";
 import { useOptimisticUserMessageStore } from "#/stores/optimistic-user-message-store";
 import { useConversationStateStore } from "#/stores/conversation-state-store";
 import { useBrowserStore } from "#/stores/browser-store";
-import { useGoalStore } from "#/stores/goal-store";
 import {
   isAgentServerEvent,
-  isAgentErrorEvent,
   isUserMessageEvent,
-  isActionEvent,
-  isConversationStateUpdateEvent,
-  isFullStateConversationStateUpdateEvent,
-  isAgentStatusConversationStateUpdateEvent,
-  isStatsConversationStateUpdateEvent,
-  isGoalConversationStateUpdateEvent,
-  isDisplayableErrorEvent,
-  isPlanningFileEditorObservationEvent,
   isBrowserObservationEvent,
   isBrowserNavigateActionEvent,
   isSwitchLLMObservationEvent,
@@ -43,10 +33,7 @@ import {
   isCodeCritiqueActionEvent,
   isConnectDiscordActionEvent,
 } from "#/types/agent-server/type-guards";
-import {
-  asSessionFrame,
-  type SessionFrame,
-} from "#/types/agent-server/session-frames";
+
 import {
   createStreamingDeltaBatcher,
   StreamingDeltaBatcher,
@@ -58,11 +45,7 @@ import { handleRequestSecretAction } from "#/services/secret-request";
 import { handleCodeCritiqueAction } from "#/services/code-critique/handle";
 import { handleConnectDiscordAction } from "#/services/discord-connect";
 import { ConversationStateUpdateEventStats } from "#/types/agent-server/core/events/conversation-state-event";
-import type {
-  ConversationErrorEvent,
-  ServerErrorEvent,
-} from "#/types/agent-server/core/events/conversation-state-event";
-import { handleActionEventCacheInvalidation } from "#/utils/cache-utils";
+
 import { buildWebSocketUrl } from "#/utils/websocket-url";
 import { createSeqCursor, type SeqCursor } from "#/utils/session-seq-cursor";
 import type {
@@ -73,12 +56,10 @@ import EventService from "#/api/event-service/event-service.api";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { useConversationStore } from "#/stores/conversation-store";
-import { trackError } from "#/utils/error-handler";
 import { matchesPendingConversationId } from "#/utils/pending-task-message-link";
 import { useReadConversationFile } from "#/hooks/mutation/use-read-conversation-file";
 import useMetricsStore, { type MetricsState } from "#/stores/metrics-store";
 import { useConversationHistory } from "#/hooks/query/use-conversation-history";
-import { setConversationState } from "#/utils/conversation-local-storage";
 import {
   recordModelSwitchMessage,
   seedModelSwitchesFromHistory,
@@ -89,6 +70,14 @@ import {
   updateConversationLlmModelInCache,
 } from "#/hooks/mutation/conversation-mutation-utils";
 import { isPlanFilePath } from "#/utils/plan-file";
+import type { PlanningFileEditorObservation } from "#/types/agent-server/core/base/observation";
+import type { ObservationEvent } from "#/types/agent-server/core/events/observation-event";
+import { routeSessionFrame } from "./session/frame-routing";
+import {
+  applySessionEventSideEffects,
+  extractMessageEventText,
+  type SessionEventSideEffectContext,
+} from "./session/event-side-effects";
 
 export type WebSocketConnectionState =
   | "CONNECTING"
@@ -136,84 +125,6 @@ interface ConversationWebSocketContextType {
 const ConversationWebSocketContext = createContext<
   ConversationWebSocketContextType | undefined
 >(undefined);
-
-/**
- * Extract the text body of an echoed user `MessageEvent` for matching against
- * the optimistic pending-message queue. The server wraps the original
- * `args.content` string in one or more `TextContent` entries (alongside any
- * `ImageContent` entries for inline images), so concatenating the `text`
- * fields gives us back the exact prompt we sent.
- */
-function extractMessageEventText(
-  event: import("#/types/agent-server/core/events/message-event").MessageEvent,
-): string {
-  return event.llm_message.content
-    .filter(
-      (part): part is { type: "text"; text: string } => part.type === "text",
-    )
-    .map((part) => part.text)
-    .join("");
-}
-
-/**
- * Route one frame of `/sockets/session/{id}`.
- *
- * Progress frames (`item_started` / `delta` / `item_aborted`) are applied to
- * the streaming slot here and produce no event. Durable and transient frames
- * are unwrapped and returned for the caller's normal event handling; a durable
- * frame also advances the resume cursor and stamps its `seq` on the event, so
- * the UI can place a slot relative to it.
- */
-const routeSessionFrame = (
-  raw: unknown,
-  batcher: StreamingDeltaBatcher | null,
-  /** Report a durable frame's `seq` to this socket's resume cursor. */
-  advanceCursor: (seq: number) => void,
-  slotMeta: { isFromPlanningAgent?: boolean } = {},
-  /** The server's first frame; it is only sent after authentication. */
-  onSync?: () => void,
-): unknown | null => {
-  const frame: SessionFrame | null = asSessionFrame(raw);
-  if (!frame) {
-    return null;
-  }
-
-  if (frame.type === "delta") {
-    batcher?.enqueue(frame);
-    return null;
-  }
-
-  // Nothing else may overtake text that was streamed ahead of it.
-  batcher?.flush();
-
-  switch (frame.type) {
-    case "item_started":
-      useEventStore.getState().openStreamingSlot(frame, slotMeta);
-      return null;
-    case "item_aborted":
-      // Nothing durable is coming to supersede the provisional text.
-      useEventStore.getState().abortStreamingSlot(frame.item_id, frame.attempt);
-      return null;
-    case "durable":
-      advanceCursor(frame.seq);
-      return { ...frame.event, seq: frame.seq };
-    case "transient":
-      return frame.event;
-    case "error":
-      // The server answers a rejected inbound message with an ErrorFrame and
-      // keeps the socket open ("not worth dropping over"), so there is no
-      // reconnect and nothing else will ever surface this to the user.
-      useErrorMessageStore
-        .getState()
-        .setErrorMessage(frame.detail, "conversation", frame.code);
-      return null;
-    case "sync":
-      onSync?.();
-      return null;
-    default:
-      return null;
-  }
-};
 
 export function ConversationWebSocketProvider({
   children,
@@ -655,303 +566,307 @@ export function ConversationWebSocketProvider({
   );
 
   // Separate message handlers for each connection
-  const handleMainMessage = useCallback(
-    (messageEvent: MessageEvent) => {
-      try {
-        const event = routeSessionFrame(
-          JSON.parse(messageEvent.data),
-          mainDeltaBatcherRef.current,
-          mainCursorRef.current.observe,
-          {},
-          () => {
-            mainAuthenticatedRef.current = true;
-          },
-        );
-
-        // History loading for the main conversation is REST-driven now;
-        // every durable frame is a new event we add to the store.
-
-        // Use type guard to validate v1 event structure
-        if (isAgentServerEvent(event)) {
-          // A reconnect replays the backlog from a stale anchor. The store
-          // dedups by id, but the side-effects below aren't idempotent, so skip
-          // them for replayed events (#1656).
-          // An id-less event is never a replay: coercing it to "" would match
-          // a stored empty id and silently skip every side-effect for it.
-          const isDuplicateEvent =
-            event.id !== undefined &&
-            useEventStore.getState().eventIds.has(event.id);
-          const switchLLMObservation = isSwitchLLMObservationEvent(event)
-            ? event
-            : null;
-          const classifyAndSwitchLLMObservation =
-            isClassifyAndSwitchLLMObservationEvent(event) ? event : null;
-          addEvent(event);
-          if (isDuplicateEvent) {
-            return;
-          }
-
-          // Handle displayable error events - show error banner
-          // AgentErrorEvent errors are displayed inline in the chat, not as banners
-          if (isDisplayableErrorEvent(event)) {
-            const errorEvent = event as
-              | ConversationErrorEvent
-              | ServerErrorEvent;
-            const classification =
-              "classification" in errorEvent ? errorEvent.classification : null;
-            trackError({
-              source: "conversation",
-              metadata: {
-                eventId: errorEvent.id,
-                errorCode: errorEvent.code,
-              },
-              classification,
-            });
-            setErrorMessage(
-              errorEvent.detail,
-              "conversation",
-              errorEvent.code,
-              classification,
-            );
-          } else {
-            handleNonErrorEvent();
-          }
-
-          // LLM errors render inline in the chat (see ErrorEventMessage); track
-          // them for analytics but keep them out of the banner above the chat box.
-          if (isAgentErrorEvent(event)) {
-            trackError({
-              source: "agent",
-              metadata: {
-                eventId: event.id,
-                toolName: event.tool_name,
-                toolCallId: event.tool_call_id,
-              },
-              classification: event.classification,
-            });
-          }
-
-          // Clear optimistic user message when a user message is confirmed.
-          // History and live delivery share the same timestamp/identity checks.
-          if (isUserMessageEvent(event)) {
-            if (conversationId) {
-              consumeMatchingPendingMessage(
-                conversationId,
-                extractMessageEventText(event),
-                event,
-              );
-              // Clear draft from localStorage - message was successfully delivered
-              setConversationState(conversationId, { draftMessage: null });
-            }
-          }
-
-          // Handle cache invalidation for ActionEvent. The main WebSocket only
-          // opens when `conversationId` is present (see `wsUrl` below), so it
-          // is always defined for events arriving over this socket.
-          if (isActionEvent(event) && conversationId) {
-            handleActionEventCacheInvalidation(
-              event,
-              conversationId,
-              queryClient,
-            );
-          }
-
-          // Handle conversation state updates
-          if (isConversationStateUpdateEvent(event)) {
-            if (
-              isFullStateConversationStateUpdateEvent(event) &&
-              conversationId
-            ) {
-              setExecutionStatus(conversationId, event.value.execution_status);
-            }
-            if (
-              isAgentStatusConversationStateUpdateEvent(event) &&
-              conversationId
-            ) {
-              setExecutionStatus(conversationId, event.value);
-            }
-            if (isStatsConversationStateUpdateEvent(event)) {
-              updateMetricsFromStats(event);
-            }
-            // Mirror goal status into the store. Intentionally duplicated across
-            // the main and planning WebSocket handlers (like the execution_status
-            // and stats branches above), not a merge artifact.
-            if (isGoalConversationStateUpdateEvent(event) && conversationId) {
-              useGoalStore.getState().setStatus(conversationId, event.value);
-            }
-          }
-
-          // Handle BrowserObservation events - update browser store with screenshot
-          if (isBrowserObservationEvent(event)) {
-            const { screenshot_data: screenshotData } = event.observation;
-            if (screenshotData) {
-              const screenshotSrc = screenshotData.startsWith("data:")
-                ? screenshotData
-                : `data:image/png;base64,${screenshotData}`;
-              useBrowserStore.getState().setScreenshotSrc(screenshotSrc);
-            }
-          }
-
-          // Handle BrowserNavigateAction events - update browser store with URL
-          if (isBrowserNavigateActionEvent(event)) {
-            useBrowserStore.getState().setUrl(event.action.url);
-          }
-
-          if (
-            conversationId &&
-            switchLLMObservation &&
-            !switchLLMObservation.observation.is_error
-          ) {
-            recordModelSwitchMessage(
-              conversationId,
-              switchLLMObservation.observation.profile_name,
-            );
-
-            // Mirror the user-driven `/model` path: persist the profile so the
-            // chat-header switcher shows the right name after a reload, even
-            // when several profiles share a model (#1082). Stamp with the
-            // observation's own timestamp so a later history seed of this same
-            // event can't roll it back (or needlessly rewrite it).
-            stampActiveLlmProfile(
-              conversationId,
-              switchLLMObservation.observation.profile_name,
-              switchLLMObservation.timestamp,
-            );
-
-            if (switchLLMObservation.observation.active_model) {
-              updateConversationLlmModelInCache(
-                queryClient,
-                conversationId,
-                switchLLMObservation.observation.active_model,
-              );
-            }
-
-            invalidateConversationQueries(queryClient, conversationId);
-          }
-
-          // Router-driven model switch (Router/meta-profile classifier).
-          // Same UI semantics as SwitchLLMObservation: update the combobox,
-          // stamp the active profile, record the inline "Switched to"
-          // message. Per the SDK wire contract, `model` is the saved LLM
-          // profile name that was activated and `active_model` is the
-          // underlying model string — so the profile stamp and inline
-          // message use `model` (mirroring SwitchLLMObservation.profile_name),
-          // while the combobox cache update uses `active_model`.
-          if (
-            conversationId &&
-            classifyAndSwitchLLMObservation &&
-            !classifyAndSwitchLLMObservation.observation.is_error &&
-            classifyAndSwitchLLMObservation.observation.model
-          ) {
-            const profileName =
-              classifyAndSwitchLLMObservation.observation.model;
-
-            recordModelSwitchMessage(conversationId, profileName);
-
-            stampActiveLlmProfile(
-              conversationId,
-              profileName,
-              classifyAndSwitchLLMObservation.timestamp,
-            );
-
-            if (classifyAndSwitchLLMObservation.observation.active_model) {
-              updateConversationLlmModelInCache(
-                queryClient,
-                conversationId,
-                classifyAndSwitchLLMObservation.observation.active_model,
-              );
-            }
-
-            invalidateConversationQueries(queryClient, conversationId);
-          }
-
-          // Handle canvas_ui ActionEvents from both the legacy Python tool and
-          // the client-defined JSON tool. The server acknowledges immediately;
-          // the actual UI change happens here on the client.
-          if (isCanvasUIActionEvent(event)) {
-            handleCanvasUIAction(event.action, conversationId ?? null);
-          }
-
-          if (isAutomationFormUpdateActionEvent(event)) {
-            handleAutomationFormUpdateAction(
-              event.action,
-              conversationId ?? null,
-              event.id,
-              event.timestamp,
-            );
-          }
-
-          // Same client-tool pattern, but the work is a network call: launch
-          // the requested child conversation and post the outcome back so the
-          // agent learns the id the server-side acknowledgement can't carry.
-          if (conversationId && isLaunchChildConversationActionEvent(event)) {
-            void handleLaunchChildConversationAction(
-              event.action,
-              conversationId,
-              event.tool_call_id,
-            );
-          }
-
-          // Same pattern again: the user answers in a modal, and the outcome
-          // is posted back once they close it.
-          if (conversationId && isRequestSecretActionEvent(event)) {
-            void handleRequestSecretAction(
-              event.action,
-              conversationId,
-              event.tool_call_id,
-            );
-          }
-
-          // Same client-tool pattern, but the work is a static analysis: run
-          // the analyzers and post the findings back so the agent can act on
-          // them before it declares the task done.
-          if (conversationId && isCodeCritiqueActionEvent(event)) {
-            void handleCodeCritiqueAction(
-              event.action,
-              conversationId,
-              event.tool_call_id,
-            );
-          }
-
-          // Same client-tool pattern: the connect menu opens, and the outcome
-          // (the guild id the bot was added to) is posted back once the user
-          // confirms.
-          if (conversationId && isConnectDiscordActionEvent(event)) {
-            void handleConnectDiscordAction(
-              event.action,
-              conversationId,
-              event.tool_call_id,
-            );
-          }
-        }
-      } catch (error) {
-        console.warn("Failed to parse WebSocket message as JSON:", error);
+  /**
+   * Refresh the plan view when the planning agent edits `Plan.md`. While
+   * history is still loading, only the newest such event is remembered — the
+   * history effect replays it once the load completes.
+   */
+  const handlePlanningFileObservation = useCallback(
+    (event: ObservationEvent<PlanningFileEditorObservation>) => {
+      const { path } = event.observation;
+      if (!isPlanFilePath(path)) {
+        return;
       }
+      const planningAgentConversation = subConversationsRef.current?.[0];
+      const planningConversationId = planningAgentConversation?.id;
+      if (!planningConversationId || !path) {
+        return;
+      }
+      if (isLoadingHistoryPlanningRef.current) {
+        latestPlanningFileEventRef.current = {
+          path,
+          conversationId: planningConversationId,
+        };
+        return;
+      }
+      readConversationFile(
+        { conversationId: planningConversationId, filePath: path },
+        {
+          onSuccess: (fileContent) => {
+            setPlanContent(fileContent);
+          },
+          onError: (error) => {
+            console.warn("Failed to read conversation file:", error);
+          },
+        },
+      );
     },
-    [
-      addEvent,
+    [readConversationFile, setPlanContent],
+  );
+
+  /**
+   * The main socket's view of the shared event side effects: everything it
+   * reports belongs to the conversation the user is looking at.
+   */
+  const mainSideEffects = useMemo<SessionEventSideEffectContext>(
+    () => ({
+      errorSource: "conversation",
+      agentErrorSource: "agent",
+      pendingConversationId: conversationId,
+      actionConversationId: conversationId,
+      stateConversationId: conversationId,
+      goalConversationId: conversationId,
+      queryClient,
       setErrorMessage,
       consumeMatchingPendingMessage,
-      queryClient,
+      setExecutionStatus,
+      updateMetricsFromStats,
+      handleNonErrorEvent,
+    }),
+    [
       conversationId,
+      queryClient,
+      setErrorMessage,
+      consumeMatchingPendingMessage,
       setExecutionStatus,
       updateMetricsFromStats,
       handleNonErrorEvent,
     ],
   );
 
+  /**
+   * The same dispatcher scoped to the planning helper conversation: its
+   * execution status must never overwrite the main conversation's, while the
+   * optimistic message it confirms still belongs to where the user typed.
+   */
+  const planningSideEffects = useMemo<SessionEventSideEffectContext>(
+    () => ({
+      errorSource: "planning_conversation",
+      agentErrorSource: "planning_agent",
+      pendingConversationId: conversationId,
+      actionConversationId: planningConversationId,
+      stateConversationId: planningConversationId,
+      goalConversationId: conversationId,
+      queryClient,
+      setErrorMessage,
+      consumeMatchingPendingMessage,
+      setExecutionStatus,
+      updateMetricsFromStats,
+      handleNonErrorEvent,
+      onPlanningFileObservation: handlePlanningFileObservation,
+    }),
+    [
+      conversationId,
+      planningConversationId,
+      queryClient,
+      setErrorMessage,
+      consumeMatchingPendingMessage,
+      setExecutionStatus,
+      updateMetricsFromStats,
+      handleNonErrorEvent,
+      handlePlanningFileObservation,
+    ],
+  );
+
+  const handleMainMessage = useCallback(
+    (messageEvent: MessageEvent) => {
+      try {
+        const event = routeSessionFrame(JSON.parse(messageEvent.data), {
+          batcher: mainDeltaBatcherRef.current,
+          advanceCursor: mainCursorRef.current.observe,
+          onSync: () => {
+            mainAuthenticatedRef.current = true;
+          },
+        });
+
+        // History loading for the main conversation is REST-driven now; every
+        // durable frame is a new event we add to the store.
+        if (!isAgentServerEvent(event)) {
+          return;
+        }
+
+        // A reconnect replays the backlog from a stale anchor. The store dedups
+        // by id, but the side-effects below aren't idempotent, so skip them for
+        // replayed events (#1656). An id-less event is never a replay: coercing
+        // it to "" would match a stored empty id and silently skip every
+        // side-effect for it.
+        const isDuplicateEvent =
+          event.id !== undefined &&
+          useEventStore.getState().eventIds.has(event.id);
+        addEvent(event);
+        if (isDuplicateEvent) {
+          return;
+        }
+
+        applySessionEventSideEffects(event, mainSideEffects);
+
+        // Everything below belongs to the main socket only: the planning
+        // socket has no model switcher, browser pane or client-side tools.
+        const switchLLMObservation = isSwitchLLMObservationEvent(event)
+          ? event
+          : null;
+        const classifyAndSwitchLLMObservation =
+          isClassifyAndSwitchLLMObservationEvent(event) ? event : null;
+
+        // Handle BrowserObservation events - update browser store with screenshot
+        if (isBrowserObservationEvent(event)) {
+          const { screenshot_data: screenshotData } = event.observation;
+          if (screenshotData) {
+            const screenshotSrc = screenshotData.startsWith("data:")
+              ? screenshotData
+              : `data:image/png;base64,${screenshotData}`;
+            useBrowserStore.getState().setScreenshotSrc(screenshotSrc);
+          }
+        }
+
+        // Handle BrowserNavigateAction events - update browser store with URL
+        if (isBrowserNavigateActionEvent(event)) {
+          useBrowserStore.getState().setUrl(event.action.url);
+        }
+
+        if (
+          conversationId &&
+          switchLLMObservation &&
+          !switchLLMObservation.observation.is_error
+        ) {
+          recordModelSwitchMessage(
+            conversationId,
+            switchLLMObservation.observation.profile_name,
+          );
+
+          // Mirror the user-driven `/model` path: persist the profile so the
+          // chat-header switcher shows the right name after a reload, even
+          // when several profiles share a model (#1082). Stamp with the
+          // observation's own timestamp so a later history seed of this same
+          // event can't roll it back (or needlessly rewrite it).
+          stampActiveLlmProfile(
+            conversationId,
+            switchLLMObservation.observation.profile_name,
+            switchLLMObservation.timestamp,
+          );
+
+          if (switchLLMObservation.observation.active_model) {
+            updateConversationLlmModelInCache(
+              queryClient,
+              conversationId,
+              switchLLMObservation.observation.active_model,
+            );
+          }
+
+          invalidateConversationQueries(queryClient, conversationId);
+        }
+
+        // Router-driven model switch (Router/meta-profile classifier).
+        // Same UI semantics as SwitchLLMObservation: update the combobox,
+        // stamp the active profile, record the inline "Switched to"
+        // message. Per the SDK wire contract, `model` is the saved LLM
+        // profile name that was activated and `active_model` is the
+        // underlying model string — so the profile stamp and inline
+        // message use `model` (mirroring SwitchLLMObservation.profile_name),
+        // while the combobox cache update uses `active_model`.
+        if (
+          conversationId &&
+          classifyAndSwitchLLMObservation &&
+          !classifyAndSwitchLLMObservation.observation.is_error &&
+          classifyAndSwitchLLMObservation.observation.model
+        ) {
+          const profileName = classifyAndSwitchLLMObservation.observation.model;
+
+          recordModelSwitchMessage(conversationId, profileName);
+
+          stampActiveLlmProfile(
+            conversationId,
+            profileName,
+            classifyAndSwitchLLMObservation.timestamp,
+          );
+
+          if (classifyAndSwitchLLMObservation.observation.active_model) {
+            updateConversationLlmModelInCache(
+              queryClient,
+              conversationId,
+              classifyAndSwitchLLMObservation.observation.active_model,
+            );
+          }
+
+          invalidateConversationQueries(queryClient, conversationId);
+        }
+
+        // Handle canvas_ui ActionEvents from both the legacy Python tool and
+        // the client-defined JSON tool. The server acknowledges immediately;
+        // the actual UI change happens here on the client.
+        if (isCanvasUIActionEvent(event)) {
+          handleCanvasUIAction(event.action, conversationId ?? null);
+        }
+
+        if (isAutomationFormUpdateActionEvent(event)) {
+          handleAutomationFormUpdateAction(
+            event.action,
+            conversationId ?? null,
+            event.id,
+            event.timestamp,
+          );
+        }
+
+        // Same client-tool pattern, but the work is a network call: launch
+        // the requested child conversation and post the outcome back so the
+        // agent learns the id the server-side acknowledgement can't carry.
+        if (conversationId && isLaunchChildConversationActionEvent(event)) {
+          void handleLaunchChildConversationAction(
+            event.action,
+            conversationId,
+            event.tool_call_id,
+          );
+        }
+
+        // Same pattern again: the user answers in a modal, and the outcome
+        // is posted back once they close it.
+        if (conversationId && isRequestSecretActionEvent(event)) {
+          void handleRequestSecretAction(
+            event.action,
+            conversationId,
+            event.tool_call_id,
+          );
+        }
+
+        // Same client-tool pattern, but the work is a static analysis: run
+        // the analyzers and post the findings back so the agent can act on
+        // them before it declares the task done.
+        if (conversationId && isCodeCritiqueActionEvent(event)) {
+          void handleCodeCritiqueAction(
+            event.action,
+            conversationId,
+            event.tool_call_id,
+          );
+        }
+
+        // Same client-tool pattern: the connect menu opens, and the outcome
+        // (the guild id the bot was added to) is posted back once the user
+        // confirms.
+        if (conversationId && isConnectDiscordActionEvent(event)) {
+          void handleConnectDiscordAction(
+            event.action,
+            conversationId,
+            event.tool_call_id,
+          );
+        }
+      } catch (error) {
+        console.warn("Failed to parse WebSocket message as JSON:", error);
+      }
+    },
+    [addEvent, mainSideEffects, conversationId, queryClient],
+  );
+
   const handlePlanningMessage = useCallback(
     (messageEvent: MessageEvent) => {
       try {
-        const event = routeSessionFrame(
-          JSON.parse(messageEvent.data),
-          planningDeltaBatcherRef.current,
-          planningCursorRef.current.observe,
-          { isFromPlanningAgent: true },
-          () => {
+        const event = routeSessionFrame(JSON.parse(messageEvent.data), {
+          batcher: planningDeltaBatcherRef.current,
+          advanceCursor: planningCursorRef.current.observe,
+          slotMeta: { isFromPlanningAgent: true },
+          onSync: () => {
             planningAuthenticatedRef.current = true;
           },
-        );
+        });
         if (event === null) {
           return;
         }
@@ -970,178 +885,27 @@ export function ConversationWebSocketProvider({
           }
         }
 
-        // Use type guard to validate v1 event structure
-        if (isAgentServerEvent(event)) {
-          // Skip non-idempotent side-effects for replayed events, as in the
-          // main handler (#1656).
-          // An id-less event is never a replay: coercing it to "" would match
-          // a stored empty id and silently skip every side-effect for it.
-          const isDuplicateEvent =
-            event.id !== undefined &&
-            useEventStore.getState().eventIds.has(event.id);
-          // Mark this event as coming from the planning agent
-          const eventWithPlanningFlag = {
-            ...event,
-            isFromPlanningAgent: true,
-          };
-          addEvent(eventWithPlanningFlag);
-          if (isDuplicateEvent) {
-            return;
-          }
-
-          // Handle displayable error events - show error banner
-          // AgentErrorEvent errors are displayed inline in the chat, not as banners
-          if (isDisplayableErrorEvent(event)) {
-            const errorEvent = event as
-              | ConversationErrorEvent
-              | ServerErrorEvent;
-            const classification =
-              "classification" in errorEvent ? errorEvent.classification : null;
-            trackError({
-              source: "planning_conversation",
-              metadata: {
-                eventId: errorEvent.id,
-                errorCode: errorEvent.code,
-              },
-              classification,
-            });
-            setErrorMessage(
-              errorEvent.detail,
-              "conversation",
-              errorEvent.code,
-              classification,
-            );
-          } else {
-            handleNonErrorEvent();
-          }
-
-          // LLM errors render inline in the chat (see ErrorEventMessage); track
-          // them for analytics but keep them out of the banner above the chat box.
-          if (isAgentErrorEvent(event)) {
-            trackError({
-              source: "planning_agent",
-              metadata: {
-                eventId: event.id,
-                toolName: event.tool_name,
-                toolCallId: event.tool_call_id,
-              },
-              classification: event.classification,
-            });
-          }
-
-          // Clear optimistic user message when a user message is confirmed.
-          // Always scope to the main `conversationId` (where the user types)
-          // and match on the echoed content so the planning sub-agent's own
-          // events can never consume a main-conversation pending entry.
-          if (isUserMessageEvent(event)) {
-            if (conversationId) {
-              consumeMatchingPendingMessage(
-                conversationId,
-                extractMessageEventText(event),
-                event,
-              );
-              setConversationState(conversationId, { draftMessage: null });
-            }
-          }
-
-          // Handle cache invalidation for ActionEvent. The planning socket only
-          // opens when the first sub-conversation has an id (see
-          // `planningAgentWsUrl` below), so it is always defined here.
-          if (isActionEvent(event)) {
-            const planningAgentConversation = subConversations?.[0];
-            if (planningAgentConversation?.id) {
-              handleActionEventCacheInvalidation(
-                event,
-                planningAgentConversation.id,
-                queryClient,
-              );
-            }
-          }
-
-          // Handle conversation state updates
-          if (isConversationStateUpdateEvent(event)) {
-            // Scope to the planning agent's own conversation id, not the main
-            // `conversationId` — this socket reports the planning helper
-            // conversation's run/idle transitions, which must never overwrite
-            // the main conversation's status in the shared store.
-            if (
-              isFullStateConversationStateUpdateEvent(event) &&
-              planningConversationId
-            ) {
-              setExecutionStatus(
-                planningConversationId,
-                event.value.execution_status,
-              );
-            }
-            if (
-              isAgentStatusConversationStateUpdateEvent(event) &&
-              planningConversationId
-            ) {
-              setExecutionStatus(planningConversationId, event.value);
-            }
-            if (isStatsConversationStateUpdateEvent(event)) {
-              updateMetricsFromStats(event);
-            }
-            // Mirror goal status into the store. Intentionally duplicated across
-            // the main and planning WebSocket handlers (like the execution_status
-            // and stats branches above), not a merge artifact.
-            if (isGoalConversationStateUpdateEvent(event) && conversationId) {
-              useGoalStore.getState().setStatus(conversationId, event.value);
-            }
-          }
-
-          // Handle PlanningFileEditorObservation - only update plan for Plan.md
-          if (isPlanningFileEditorObservationEvent(event)) {
-            const { path } = event.observation;
-            if (isPlanFilePath(path)) {
-              const planningAgentConversation =
-                subConversationsRef.current?.[0];
-              const planningConversationId = planningAgentConversation?.id;
-
-              if (planningConversationId && path) {
-                if (isLoadingHistoryPlanningRef.current) {
-                  latestPlanningFileEventRef.current = {
-                    path,
-                    conversationId: planningConversationId,
-                  };
-                } else {
-                  readConversationFile(
-                    {
-                      conversationId: planningConversationId,
-                      filePath: path,
-                    },
-                    {
-                      onSuccess: (fileContent) => {
-                        setPlanContent(fileContent);
-                      },
-                      onError: (error) => {
-                        console.warn(
-                          "Failed to read conversation file:",
-                          error,
-                        );
-                      },
-                    },
-                  );
-                }
-              }
-            }
-          }
+        if (!isAgentServerEvent(event)) {
+          return;
         }
+
+        // Skip non-idempotent side-effects for replayed events, as in the main
+        // handler (#1656).
+        const isDuplicateEvent =
+          event.id !== undefined &&
+          useEventStore.getState().eventIds.has(event.id);
+        // Mark this event as coming from the planning agent
+        addEvent({ ...event, isFromPlanningAgent: true });
+        if (isDuplicateEvent) {
+          return;
+        }
+
+        applySessionEventSideEffects(event, planningSideEffects);
       } catch (error) {
         console.warn("Failed to parse WebSocket message as JSON:", error);
       }
     },
-    [
-      addEvent,
-      setErrorMessage,
-      consumeMatchingPendingMessage,
-      queryClient,
-      planningConversationId,
-      conversationId,
-      setExecutionStatus,
-      updateMetricsFromStats,
-      handleNonErrorEvent,
-    ],
+    [addEvent, planningSideEffects],
   );
 
   // Separate WebSocket options for main connection
