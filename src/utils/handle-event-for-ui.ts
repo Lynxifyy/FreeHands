@@ -38,6 +38,36 @@ const findSlotIndex = (uiEvents: UIEvent[], itemId: string): number =>
     (event) => isStreamingDeltaEvent(event) && event.id === itemId,
   );
 
+/** Index of the last event whose id is `id`, or -1. Ids are unique. */
+const findLastIndexById = (uiEvents: UIEvent[], id: unknown): number => {
+  for (let index = uiEvents.length - 1; index >= 0; index -= 1) {
+    if (uiEvents[index].id === id) return index;
+  }
+  return -1;
+};
+
+/**
+ * A durable event retires a slot, replaces the action its observation answers,
+ * or appends — all of which land on the tail of the list while a conversation
+ * is live. Searching backwards finds them on the first probe, so a streamed
+ * run no longer walks the whole transcript per event.
+ */
+const findSlotIndexFromEnd = (uiEvents: UIEvent[], itemId: string): number => {
+  for (let index = uiEvents.length - 1; index >= 0; index -= 1) {
+    const event = uiEvents[index];
+    if (isStreamingDeltaEvent(event) && event.id === itemId) return index;
+  }
+  return -1;
+};
+
+/**
+ * Whether a list still holds a slot a durable event could retire. Paginated
+ * history replays hundreds of durable events into a slot-free list; one probe
+ * per batch keeps that replay linear instead of scanning per event.
+ */
+const hasStreamingSlot = (uiEvents: UIEvent[]): boolean =>
+  uiEvents.some(isStreamingDeltaEvent);
+
 /**
  * Where a slot anchored after `anchorSeq` belongs: before the first event the
  * server sequenced after it. This is what keeps a user message that lands
@@ -291,7 +321,11 @@ export const clearStreamingSlots = (
  * updates from running to its result, exactly like an observation superseding
  * its action below.
  */
-const applyEventForUI = (event: UIEvent, uiEvents: UIEvent[]): void => {
+const applyEventForUI = (
+  event: UIEvent,
+  uiEvents: UIEvent[],
+  hasSlots: boolean,
+): void => {
   // `uiEvents` is the caller's working copy, so mutating it in place is the
   // point of the batch path below. Bind it to a local name to keep the mutation
   // from reading as a reassigned parameter.
@@ -301,8 +335,8 @@ const applyEventForUI = (event: UIEvent, uiEvents: UIEvent[]): void => {
   // opens, so one equality test retires the slot — and replacing in place
   // keeps the finished message where the streamed text already was.
   const eventId = "id" in event ? event.id : undefined;
-  if (eventId !== undefined) {
-    const slotIndex = findSlotIndex(target, eventId);
+  if (hasSlots && eventId !== undefined) {
+    const slotIndex = findSlotIndexFromEnd(target, eventId);
     if (slotIndex !== -1) {
       target[slotIndex] = event;
       return;
@@ -310,11 +344,17 @@ const applyEventForUI = (event: UIEvent, uiEvents: UIEvent[]): void => {
   }
 
   if (isACPToolCallEvent(event)) {
-    const existingIndex = target.findIndex(
-      (uiEvent) =>
+    let existingIndex = -1;
+    for (let index = target.length - 1; index >= 0; index -= 1) {
+      const uiEvent = target[index];
+      if (
         isACPToolCallEvent(uiEvent) &&
-        uiEvent.tool_call_id === event.tool_call_id,
-    );
+        uiEvent.tool_call_id === event.tool_call_id
+      ) {
+        existingIndex = index;
+        break;
+      }
+    }
     if (existingIndex !== -1) {
       target[existingIndex] = event;
     } else {
@@ -341,9 +381,9 @@ const applyEventForUI = (event: UIEvent, uiEvents: UIEvent[]): void => {
   if (isUserRejectObservation(event)) {
     // Like their observations above, a rejection never replaces a ThinkAction
     // or FinishAction: the content to display is in the action itself
-    const rejectedAction = target.find(
-      (uiEvent) => uiEvent.id === event.action_id,
-    );
+    const rejectedIndex = findLastIndexById(target, event.action_id);
+    const rejectedAction =
+      rejectedIndex === -1 ? undefined : target[rejectedIndex];
     if (
       rejectedAction &&
       isActionEvent(rejectedAction) &&
@@ -358,9 +398,7 @@ const applyEventForUI = (event: UIEvent, uiEvents: UIEvent[]): void => {
   // does; left unreplaced, the rejected action would keep reading as in flight.
   if (isObservationEvent(event) || isUserRejectObservation(event)) {
     // Find and replace the corresponding action from uiEvents
-    const actionIndex = target.findIndex(
-      (uiEvent) => uiEvent.id === event.action_id,
-    );
+    const actionIndex = findLastIndexById(target, event.action_id);
     if (actionIndex !== -1) {
       target[actionIndex] = event;
     } else {
@@ -378,7 +416,7 @@ export const handleEventForUI = (
   uiEvents: UIEvent[],
 ): UIEvent[] => {
   const nextUiEvents = [...uiEvents];
-  applyEventForUI(event, nextUiEvents);
+  applyEventForUI(event, nextUiEvents, hasStreamingSlot(nextUiEvents));
   return nextUiEvents;
 };
 
@@ -393,8 +431,10 @@ export const handleEventsForUI = (
 ): UIEvent[] => {
   if (events.length === 0) return uiEvents;
   const nextUiEvents = [...uiEvents];
+  // A batch can only retire slots, never open one, so one probe covers it.
+  const hasSlots = hasStreamingSlot(nextUiEvents);
   for (const event of events) {
-    applyEventForUI(event, nextUiEvents);
+    applyEventForUI(event, nextUiEvents, hasSlots);
   }
   return nextUiEvents;
 };

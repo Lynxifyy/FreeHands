@@ -432,6 +432,22 @@ describe("handleEventForUI", () => {
       expect(result).toEqual([mockMessageEvent, mockAgentMessageEvent]);
     });
 
+    it("retires the slot when its durable event arrives inside a batch", () => {
+      const opened = openStreamingSlot(started("test-agent-message-1"), [
+        mockMessageEvent,
+      ]);
+      const streamed = appendStreamingDeltas(
+        [delta("test-agent-message-1", "partial text")],
+        opened,
+      );
+
+      const result = handleEventsForUI([mockAgentMessageEvent], streamed);
+
+      // A batch can only retire slots, so the one probe it does up front must
+      // still reach this slot instead of appending a duplicate bubble.
+      expect(result).toEqual([mockMessageEvent, mockAgentMessageEvent]);
+    });
+
     it("retires the slot in place, keeping events that arrived beside it", () => {
       const opened = openStreamingSlot(
         started("test-agent-message-1", { anchor_seq: 0 }),
