@@ -34,6 +34,14 @@ export async function resolveAbsoluteWorkspacePath(
   return resolveAbsoluteAgentServerPath(workingDir, overrides);
 }
 
+const OUTSIDE_WORKSPACE_PATTERN = /must be inside the conversation workspace/i;
+
+/** True when the agent-server rejected an upload path for leaving the workspace. */
+export function isOutsideConversationWorkspaceError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return OUTSIDE_WORKSPACE_PATTERN.test(message);
+}
+
 /**
  * Build the absolute destination path for a file upload, resolving the
  * working-dir leg via {@link resolveAbsoluteWorkspacePath}.
@@ -46,6 +54,35 @@ export async function buildWorkspaceUploadPath(
   const safeName = getSafeUploadFileName(fileName);
   const absoluteDir = await resolveAbsoluteWorkspacePath(workingDir, overrides);
   return `${absoluteDir.replace(/[/\\]+$/, "")}/${safeName}`;
+}
+
+/**
+ * Candidate absolute destination paths for one uploaded file, best first.
+ *
+ * A relative `working_dir` does not say where the conversation workspace is
+ * mounted: the published binary anchors it under `~/workspace/project`, while a
+ * container-hosted agent-server keeps it at `/workspace/project`. Only the
+ * server knows which, and it answers "path must be inside the conversation
+ * workspace" for the wrong guess, so callers walk this list until one is
+ * accepted. Absolute working dirs need no fallback.
+ */
+export async function buildWorkspaceUploadPathCandidates(
+  fileName: string,
+  workingDir: string,
+  overrides: AgentServerClientOverrides = {},
+): Promise<string[]> {
+  const homeAnchored = await buildWorkspaceUploadPath(
+    fileName,
+    workingDir,
+    overrides,
+  );
+  const trimmed = workingDir.replace(/[/\\]+$/, "");
+  if (!trimmed || /^(?:[a-zA-Z]:|[\\/])/.test(trimmed)) return [homeAnchored];
+
+  const rootAnchored = `/${trimmed}/${getSafeUploadFileName(fileName)}`;
+  return rootAnchored === homeAnchored
+    ? [homeAnchored]
+    : [homeAnchored, rootAnchored];
 }
 
 /**

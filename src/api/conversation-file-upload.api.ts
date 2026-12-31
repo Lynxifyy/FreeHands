@@ -5,12 +5,37 @@ import { batchGetCloudConversations } from "#/api/cloud/conversation-service.api
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import type { FileUploadSuccessResponse } from "#/api/open-hands.types";
 import {
-  buildWorkspaceUploadPath,
+  buildWorkspaceUploadPathCandidates,
   getSafeUploadFileName,
+  isOutsideConversationWorkspaceError,
   resolveConversationUploadWorkingDir,
 } from "#/api/workspace-upload-path";
 
 const FILE_UPLOAD_CONCURRENCY = 5;
+
+/**
+ * Upload to the first candidate path the server accepts.
+ *
+ * Only a workspace-boundary rejection is retried: any other failure (missing
+ * sandbox, auth, disk) is a real error and is reported as-is.
+ */
+async function uploadToFirstAcceptedPath(
+  workspace: Pick<RemoteWorkspace, "fileUpload">,
+  file: File,
+  candidates: string[],
+): Promise<void> {
+  let lastError: unknown;
+  for (const candidate of candidates) {
+    try {
+      await workspace.fileUpload(file, candidate);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!isOutsideConversationWorkspaceError(error)) throw error;
+    }
+  }
+  throw lastError;
+}
 
 export interface ConversationRuntimeContext {
   conversationUrl: string | null;
@@ -136,17 +161,18 @@ async function uploadFilesToRuntime(options: {
   const uploadFile = async (file: File) => {
     try {
       const safeName = getSafeUploadFileName(file.name);
-      // @spec WUP-001 — Build an absolute upload path that's anchored against
-      // the agent-server's home dir (when `workingDir` is relative) instead
-      // of the filesystem root. Without this, default conversations whose
-      // working_dir is `workspace/project/<hex>` (relative) land at
-      // `/workspace/project/<hex>/...` on the agent-server, which on macOS
-      // and fresh containers is a read-only mount.
-      const uploadPath = await buildWorkspaceUploadPath(file.name, workingDir, {
-        conversationUrl,
-        sessionApiKey,
-      });
-      await workspace.fileUpload(file, uploadPath);
+      // @spec WUP-001 — Try every plausible absolute destination: the home
+      // anchor first (published binary / macOS), then the root anchor (a
+      // container-hosted server whose workspace is `/workspace/project`). The
+      // server accepts only paths inside the conversation workspace and
+      // rejects the other guess with 422 "path must be inside the conversation
+      // workspace", which used to surface as "file sending is broken".
+      const candidates = await buildWorkspaceUploadPathCandidates(
+        file.name,
+        workingDir,
+        { conversationUrl, sessionApiKey },
+      );
+      await uploadToFirstAcceptedPath(workspace, file, candidates);
       return { uploadedFile: safeName, skippedFile: null };
     } catch (error) {
       return {

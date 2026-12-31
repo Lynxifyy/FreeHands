@@ -82,6 +82,77 @@ describe("uploadFilesToConversation", () => {
     expect(getHomeMock).toHaveBeenCalled();
   });
 
+  it("retries a relative upload at the container root when the server rejects the home anchor", async () => {
+    setRegisteredBackends([
+      {
+        id: "local-1",
+        name: "Local",
+        host: "http://127.0.0.1:18000",
+        apiKey: "local-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local-1" });
+    fileUploadMock
+      .mockRejectedValueOnce(
+        new Error(
+          'HTTP request failed (422): {"detail":"path must be inside the conversation workspace"}',
+        ),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    const result = await uploadFilesToConversation(
+      "conv-1",
+      [makeFile("a.txt")],
+      {
+        id: "conv-1",
+        workspace: { working_dir: "workspace/project/abc123" },
+      } as never,
+    );
+
+    expect(fileUploadMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ name: "a.txt" }),
+      "/Users/test/workspace/project/abc123/a.txt",
+    );
+    expect(fileUploadMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ name: "a.txt" }),
+      "/workspace/project/abc123/a.txt",
+    );
+    expect(result.uploaded_files).toEqual(["a.txt"]);
+    expect(result.skipped_files).toEqual([]);
+  });
+
+  it("does not retry unrelated upload failures", async () => {
+    setRegisteredBackends([
+      {
+        id: "local-1",
+        name: "Local",
+        host: "http://127.0.0.1:18000",
+        apiKey: "local-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local-1" });
+    fileUploadMock.mockRejectedValue(new Error("503 sandbox unavailable"));
+
+    const result = await uploadFilesToConversation(
+      "conv-1",
+      [makeFile("a.txt")],
+      {
+        id: "conv-1",
+        workspace: { working_dir: "workspace/project/abc123" },
+      } as never,
+    );
+
+    expect(fileUploadMock).toHaveBeenCalledTimes(1);
+    expect(result.uploaded_files).toEqual([]);
+    expect(result.skipped_files).toEqual([
+      { name: "a.txt", reason: "503 sandbox unavailable" },
+    ]);
+  });
+
   // @spec WUP-001 — Absolute working dirs (e.g. the conversation's own
   // `workspace.working_dir`) pass through without a /api/file/home round-trip.
   it("respects an absolute conversation working_dir verbatim", async () => {

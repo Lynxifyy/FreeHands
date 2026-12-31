@@ -224,6 +224,23 @@ def main() -> int:
             ANDROID_RES / density / "ic_launcher_foreground.png",
         )
 
+    print("flutter app icons")
+    flutter_web = ROOT / "flutter" / "web"
+    save(compose(32, 0.78, rounded=True), flutter_web / "favicon.png")
+    save(compose(192, 0.62, rounded=True), flutter_web / "icons" / "Icon-192.png")
+    save(compose(512, 0.62, rounded=True), flutter_web / "icons" / "Icon-512.png")
+    # Maskable variants keep the artwork inside the 80% safe circle.
+    save(compose(192, 0.52), flutter_web / "icons" / "Icon-maskable-192.png")
+    save(compose(512, 0.52), flutter_web / "icons" / "Icon-maskable-512.png")
+    flutter_res = ROOT / "flutter" / "android" / "app" / "src" / "main" / "res"
+    for density, size in LEGACY.items():
+        plate = compose(size, 0.8, rounded=True)
+        save(plate, flutter_res / density / "ic_launcher.png")
+        save(
+            compose(round(size * 108 / 48), 0.64, plate=False),
+            flutter_res / density / "ic_launcher_foreground.png",
+        )
+
     print("android splash screens")
     for directory, width, height in SPLASHES:
         save(splash(width, height), ANDROID_RES / directory / "splash.png")
