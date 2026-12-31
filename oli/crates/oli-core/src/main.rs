@@ -299,16 +299,34 @@ impl Printer {
 
 struct BrainBridge {
     supervisor: Arc<Mutex<Supervisor>>,
+    hub: Hub,
+    skills: Arc<Mutex<SkillHost>>,
 }
 
 impl BridgeHandler for BrainBridge {
     fn on_request(&mut self, frame: Incoming) -> Option<Result<Value, String>> {
-        if frame.method.as_deref() == Some("agent.status") {
-            return Some(Ok(json!({
-                "version": VERSION,
-                "offline": true,
-                "connected": true,
-            })));
+        match frame.method.as_deref() {
+            Some("agent.status") => {
+                return Some(Ok(json!({
+                    "version": VERSION,
+                    "offline": true,
+                    "connected": true,
+                })))
+            }
+            // Skills belong to the core (manifests, hot reload), so the bridge
+            // answers these itself instead of round-tripping through the brain.
+            Some("skills.list") => {
+                let summaries = self.skills.lock().expect("skills lock").summaries();
+                self.publish_skills(&summaries);
+                return Some(Ok(json!({ "skills": summaries })));
+            }
+            Some("skills.reload") => {
+                let changed = self.skills.lock().expect("skills lock").reload_changed();
+                let summaries = self.skills.lock().expect("skills lock").summaries();
+                self.publish_skills(&summaries);
+                return Some(Ok(json!({ "ok": true, "changed": changed, "skills": summaries })));
+            }
+            _ => {}
         }
         let Some(outgoing) = bridge::to_brain(&frame) else {
             return Some(Err("frame has no method".to_owned()));
@@ -325,6 +343,13 @@ impl BridgeHandler for BrainBridge {
     }
 }
 
+impl BrainBridge {
+    /// The page listens for `skills.list.result` because replies are ignored.
+    fn publish_skills(&self, summaries: &[oli_as_host::SkillSummary]) {
+        bridge::forward(&self.hub, "skills.list.result", &json!({ "skills": summaries }));
+    }
+}
+
 fn serve_bridge(
     address: String,
     mut supervisor: Supervisor,
@@ -332,6 +357,7 @@ fn serve_bridge(
     skills: SkillHost,
 ) -> Result<(), String> {
     let hub = Hub::new();
+    let skills = Arc::new(Mutex::new(skills));
     let events = supervisor.take_events();
     let supervisor = Arc::new(Mutex::new(supervisor));
     let tools = Arc::new(Mutex::new(tools));
@@ -370,9 +396,9 @@ fn serve_bridge(
 
     eprintln!(
         "oli {VERSION} bridge on ws://{address} · skills: {}",
-        skills.summaries().len()
+        skills.lock().expect("skills lock").summaries().len()
     );
-    let handler = Box::new(BrainBridge { supervisor });
+    let handler = Box::new(BrainBridge { supervisor, hub: hub.clone(), skills });
     bridge::serve(&address, hub, handler)
 }
 
