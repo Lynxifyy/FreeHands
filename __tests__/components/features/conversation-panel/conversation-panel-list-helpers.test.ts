@@ -73,6 +73,29 @@ describe("conversation-panel-list-helpers", () => {
     ).toEqual(["b", "a"]);
   });
 
+  it("floats a conversation the agent is working in above newer idle ones", () => {
+    const running: AppConversation = {
+      ...base,
+      id: "running",
+      title: "running",
+      updated_at: "2024-01-01T00:00:00.000Z",
+      created_at: "2024-01-01T00:00:00.000Z",
+      execution_status: ExecutionStatus.RUNNING,
+    };
+    const idle: AppConversation = {
+      ...base,
+      id: "idle",
+      title: "idle",
+      updated_at: "2024-01-09T00:00:00.000Z",
+      created_at: "2024-01-01T00:00:00.000Z",
+      execution_status: ExecutionStatus.FINISHED,
+    };
+
+    expect(
+      sortConversationsByField([idle, running], "updated").map((c) => c.id),
+    ).toEqual(["running", "idle"]);
+  });
+
   it("sorts by created desc independently of updated", () => {
     // Inverted: the newer `created_at` belongs to the older `updated_at`,
     // so a "created" sort must NOT fall through to `updated_at`.

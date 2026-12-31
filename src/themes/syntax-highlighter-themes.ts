@@ -16,6 +16,8 @@ const SYNTAX_THEMES: Record<ColorThemeKey, typeof vs> = {
   "freehands-sakura": vscDarkPlus,
   "freehands-neon": vscDarkPlus,
   "freehands-dawn": vs,
+  "freehands-phosphor": vscDarkPlus,
+  "freehands-ember": vscDarkPlus,
 };
 
 export function getSyntaxHighlighterTheme(theme: ColorThemeKey) {

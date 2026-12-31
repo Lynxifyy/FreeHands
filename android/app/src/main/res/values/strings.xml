@@ -34,6 +34,7 @@
     <string name="freehands_permission_title">Agent permissions</string>
     <string name="freehands_permission_selected">%1$s (selected)</string>
 
+    <string name="freehands_preview_idle">Preview is off. Tap Start agent to share this screen with the on-device agent.</string>
     <string name="freehands_action_start">Start agent</string>
     <string name="freehands_action_stop">Stop agent</string>
     <string name="freehands_action_enable_accessibility">Enable accessibility</string>

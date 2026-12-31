@@ -169,8 +169,11 @@ describe("workspace-upload-path", () => {
     expect(dir).toBe(DEFAULT_WORKING_DIR);
   });
 
-  it("uses the stored workspace when the active conversation does not match", async () => {
-    const conversationId = "stored-conversation";
+  // The folder attached at creation is not the runtime workspace: the
+  // agent-server rejects an upload outside the conversation workspace with a
+  // 422, so the attached folder must never be the upload anchor.
+  it("ignores the attached workspace when the active conversation does not match", async () => {
+    const conversationId = "550e8400-e29b-41d4-a716-446655440111";
     setStoredConversationMetadata(conversationId, {
       selected_repository: null,
       selected_branch: null,
@@ -184,7 +187,25 @@ describe("workspace-upload-path", () => {
         workspace: { working_dir: "/workspace/project/active" },
       } as never);
 
-      expect(dir).toBe("/workspace/project/stored");
+      expect(dir).toBe("/workspace/project/550e8400e29b41d4a716446655440111");
+    } finally {
+      removeStoredConversationMetadata(conversationId);
+    }
+  });
+
+  it("ignores the attached workspace even when the conversation is not loaded", async () => {
+    const conversationId = "550e8400-e29b-41d4-a716-446655440222";
+    setStoredConversationMetadata(conversationId, {
+      selected_repository: null,
+      selected_branch: null,
+      git_provider: null,
+      selected_workspace: "/workspace/project/stored",
+    });
+
+    try {
+      const dir = await resolveConversationUploadWorkingDir(conversationId);
+
+      expect(dir).toBe("/workspace/project/550e8400e29b41d4a716446655440222");
     } finally {
       removeStoredConversationMetadata(conversationId);
     }

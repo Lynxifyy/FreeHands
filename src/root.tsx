@@ -40,6 +40,7 @@ import {
 } from "#/hooks/query/use-backends-health";
 import { TOAST_OPTIONS } from "#/utils/custom-toast-handlers";
 import { TerminalSplashScreen } from "#/components/shared/terminal-splash-screen";
+import { BootSplash } from "#/components/shared/boot-splash";
 import { useConfig } from "#/hooks/query/use-config";
 import { useRestoreMarsTunnels } from "#/hooks/use-mars-tunnel-backend";
 import { QUERY_KEYS } from "#/hooks/query/query-keys";
@@ -110,6 +111,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <AgentServerUIRoot contentClassName="min-h-screen">
           <ColorThemeApplier />
           {children}
+          <BootSplash />
           <Toaster toastOptions={TOAST_OPTIONS} />
           <div id="modal-portal-exit" />
         </AgentServerUIRoot>
@@ -221,11 +223,34 @@ export const links: LinksFunction = () => [
     type: "image/svg+xml",
     href: buildAgentCanvasPath("/favicon.svg"),
   },
+  {
+    rel: "icon",
+    type: "image/png",
+    sizes: "32x32",
+    href: buildAgentCanvasPath("/favicon-32x32.png"),
+  },
+  {
+    rel: "apple-touch-icon",
+    sizes: "180x180",
+    href: buildAgentCanvasPath("/apple-touch-icon.png"),
+  },
+  {
+    rel: "manifest",
+    href: buildAgentCanvasPath("/site.webmanifest"),
+  },
 ];
 
 export const meta: MetaFunction = () => [
   { title: "FreeHands" },
   { name: "description", content: "AI-driven development with Oli." },
+  // Matches the native shell and the boot splash, so the browser/OS chrome
+  // does not flash a light bar before the theme is applied.
+  { name: "theme-color", content: "#0B0E14" },
+  { name: "apple-mobile-web-app-capable", content: "yes" },
+  {
+    name: "apple-mobile-web-app-status-bar-style",
+    content: "black-translucent",
+  },
 ];
 
 export default function App() {

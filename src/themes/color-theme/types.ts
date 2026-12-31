@@ -9,7 +9,9 @@ export type ColorThemeKey =
   | "freehands-aurora"
   | "freehands-sakura"
   | "freehands-neon"
-  | "freehands-dawn";
+  | "freehands-dawn"
+  | "freehands-phosphor"
+  | "freehands-ember";
 
 export type ColorThemeAppearance = "dark" | "light";
 

@@ -12,30 +12,40 @@ import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,7 +95,9 @@ class LiveFeedActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
 
         setContent {
-            MaterialTheme {
+            // The product is dark-only; a light Material theme here flashed
+            // white behind the preview on devices following system light mode.
+            MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LiveFeedScreen(
                         onStart = { requestCaptureThenStart() },
@@ -158,76 +170,113 @@ private fun LiveFeedScreen(
 ) {
     val state by AgentRuntime.state.collectAsStateWithLifecycle()
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        FeedSurface(onSurfaceReady = onSurfaceReady, onSurfaceDestroyed = onSurfaceDestroyed)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .background(Color(0xFF0B0E14)),
+    ) {
+        // The preview takes the space the controls leave, never the whole
+        // screen: an unbounded SurfaceView measures to the full available
+        // height, which pushed every control off-screen and left nothing but a
+        // black rectangle on a fresh start.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                .background(Color.Black, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            FeedSurface(
+                modifier = Modifier.fillMaxSize(),
+                onSurfaceReady = onSurfaceReady,
+                onSurfaceDestroyed = onSurfaceDestroyed,
+            )
+            if (!state.captureRunning) {
+                Text(
+                    text = stringResource(R.string.freehands_preview_idle),
+                    color = Color(0xFF8A8F98),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
 
-        Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(text = stringResource(R.string.freehands_title), style = MaterialTheme.typography.titleMedium)
-                StatusRow(stringResource(R.string.freehands_status_service), state.serviceRunning)
-                StatusRow(stringResource(R.string.freehands_status_feed), state.feedRunning)
-                StatusRow(stringResource(R.string.freehands_status_native_bridge), state.nativeBridgeAvailable)
-                StatusRow(stringResource(R.string.freehands_status_capture), state.captureRunning)
-                StatusRow(stringResource(R.string.freehands_status_accessibility), state.accessibilityConnected)
-                StatusRow(stringResource(R.string.freehands_status_agent), state.agentRunning)
-                val viewers = pluralStringResource(
-                    R.plurals.freehands_viewer_count,
-                    state.connectedViewers,
-                    state.connectedViewers,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.freehands_latency_summary,
-                        state.latency.totalMs,
-                        state.latency.budgetMs,
-                        state.tier.name.lowercase(),
-                        viewers,
-                    ),
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    text = stringResource(R.string.freehands_frames_summary, state.framesBroadcast, state.framesDropped),
-                )
-                if (state.lastError.isNotBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+        ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(text = stringResource(R.string.freehands_title), style = MaterialTheme.typography.titleMedium)
+                    StatusRow(stringResource(R.string.freehands_status_service), state.serviceRunning)
+                    StatusRow(stringResource(R.string.freehands_status_feed), state.feedRunning)
+                    StatusRow(stringResource(R.string.freehands_status_native_bridge), state.nativeBridgeAvailable)
+                    StatusRow(stringResource(R.string.freehands_status_capture), state.captureRunning)
+                    StatusRow(stringResource(R.string.freehands_status_accessibility), state.accessibilityConnected)
+                    StatusRow(stringResource(R.string.freehands_status_agent), state.agentRunning)
+                    val viewers = pluralStringResource(
+                        R.plurals.freehands_viewer_count,
+                        state.connectedViewers,
+                        state.connectedViewers,
+                    )
                     Text(
-                        text = state.lastError,
-                        color = MaterialTheme.colorScheme.error,
+                        text = stringResource(
+                            R.string.freehands_latency_summary,
+                            state.latency.totalMs,
+                            state.latency.budgetMs,
+                            state.tier.name.lowercase(),
+                            viewers,
+                        ),
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    Text(
+                        text = stringResource(R.string.freehands_frames_summary, state.framesBroadcast, state.framesDropped),
+                    )
+                    if (state.lastError.isNotBlank()) {
+                        Text(
+                            text = state.lastError,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
-        }
 
-        PermissionTierSelector(current = state.permissionTier, onChange = onPermissionTierChange)
-
-        CloudCredentialCard()
-
-        if (state.feedToken.isNotBlank() && state.feedPort > 0) {
-            SelectionContainer(modifier = Modifier.padding(top = 12.dp)) {
-                Text(
-                    text = stringResource(
-                        R.string.freehands_feed_endpoint,
-                        state.feedPort,
-                        state.feedToken,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = onStart, enabled = !state.serviceRunning) {
+                    Text(stringResource(R.string.freehands_action_start))
+                }
+                Button(onClick = onStop, enabled = state.serviceRunning) {
+                    Text(stringResource(R.string.freehands_action_stop))
+                }
+                if (!state.accessibilityConnected) {
+                    Button(onClick = onOpenAccessibilitySettings) {
+                        Text(stringResource(R.string.freehands_action_enable_accessibility))
+                    }
+                }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(onClick = onStart, enabled = !state.serviceRunning) {
-                Text(stringResource(R.string.freehands_action_start))
-            }
-            Button(onClick = onStop, enabled = state.serviceRunning) {
-                Text(stringResource(R.string.freehands_action_stop))
-            }
-            if (!state.accessibilityConnected) {
-                Button(onClick = onOpenAccessibilitySettings) {
-                    Text(stringResource(R.string.freehands_action_enable_accessibility))
+            PermissionTierSelector(current = state.permissionTier, onChange = onPermissionTierChange)
+
+            CloudCredentialCard()
+
+            if (state.feedToken.isNotBlank() && state.feedPort > 0) {
+                SelectionContainer(modifier = Modifier.padding(top = 12.dp)) {
+                    Text(
+                        text = stringResource(
+                            R.string.freehands_feed_endpoint,
+                            state.feedPort,
+                            state.feedToken,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }
@@ -279,11 +328,12 @@ private fun CloudCredentialCard() {
 
 @Composable
 private fun FeedSurface(
+    modifier: Modifier = Modifier,
     onSurfaceReady: (android.view.Surface) -> Unit,
     onSurfaceDestroyed: () -> Unit,
 ) {
     AndroidView(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         factory = { context ->
             SurfaceView(context).apply {
                 holder.addCallback(object : SurfaceHolder.Callback {

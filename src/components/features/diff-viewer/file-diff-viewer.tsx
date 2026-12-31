@@ -70,6 +70,8 @@ const MONACO_THEME_NAMES: Record<ColorThemeKey, string> = {
   "freehands-aurora": "openhands-diff-dark",
   "freehands-sakura": "openhands-diff-dark",
   "freehands-neon": "openhands-diff-dark",
+  "freehands-phosphor": "openhands-diff-dark",
+  "freehands-ember": "openhands-diff-dark",
   "freehands-dawn": "openhands-diff-light-plus",
 };
 

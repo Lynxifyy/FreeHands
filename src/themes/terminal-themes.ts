@@ -69,6 +69,8 @@ const palettes: Record<ColorThemeKey, ITheme> = {
   "freehands-sakura": dark,
   "freehands-neon": dark,
   "freehands-dawn": light,
+  "freehands-phosphor": dark,
+  "freehands-ember": dark,
 };
 
 export function getTerminalTheme(

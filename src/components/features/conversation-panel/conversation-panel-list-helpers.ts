@@ -2,6 +2,7 @@ import type { AppConversation } from "#/api/conversation-service/agent-server-co
 import type { BackendKind } from "#/api/backend-registry/types";
 import type { LocalWorkspace } from "#/types/workspace";
 import type { Provider } from "#/types/settings";
+import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import type { I18nKey } from "#/i18n/declaration";
 import {
   AUTOMATION_NAME_TAG_KEY,
@@ -422,9 +423,19 @@ export function sortConversationsByField(
   field: ConversationSortField,
 ): AppConversation[] {
   const key = field === "created" ? "created_at" : "updated_at";
-  return [...items].sort(
-    (a, b) => parseConversationTimeMs(b[key]) - parseConversationTimeMs(a[key]),
-  );
+  // A conversation the agent is actively working in is the one the user is
+  // most likely to open next, so it sorts above the time-ordered rows instead
+  // of sinking below every idle conversation created since.
+  const activityRank = (conversation: AppConversation) =>
+    conversation.execution_status === ExecutionStatus.RUNNING ||
+    conversation.execution_status === ExecutionStatus.WAITING_FOR_CONFIRMATION
+      ? 0
+      : 1;
+  return [...items].sort((a, b) => {
+    const byActivity = activityRank(a) - activityRank(b);
+    if (byActivity !== 0) return byActivity;
+    return parseConversationTimeMs(b[key]) - parseConversationTimeMs(a[key]);
+  });
 }
 
 function workspaceGroup(conversation: AppConversation): {

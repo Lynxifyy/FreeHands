@@ -8,6 +8,8 @@ import { freehandsAurora } from "./freehands-aurora";
 import { freehandsSakura } from "./freehands-sakura";
 import { freehandsNeon } from "./freehands-neon";
 import { freehandsDawn } from "./freehands-dawn";
+import { freehandsPhosphor } from "./freehands-phosphor";
+import { freehandsEmber } from "./freehands-ember";
 
 /**
  * The theme registry.
@@ -25,6 +27,8 @@ export const COLOR_THEMES: Record<ColorThemeKey, ColorThemeDefinition> = {
   "freehands-sakura": freehandsSakura,
   "freehands-neon": freehandsNeon,
   "freehands-dawn": freehandsDawn,
+  "freehands-phosphor": freehandsPhosphor,
+  "freehands-ember": freehandsEmber,
 };
 
 export const DEFAULT_COLOR_THEME: ColorThemeKey = "openhands-neutral";

@@ -21,12 +21,53 @@ const TERMINAL_ART: Array<{
   { x: 27, y: 148, size: 10.2, text: " \\_##_/(_" },
 ];
 
+/**
+ * The three isometric boxes, one entry per box so a caller can animate them
+ * independently. Face order is top (lightest), front-left (mid),
+ * front-right (darkest).
+ */
+const BOXES: Array<{
+  name: string;
+  faces: Array<{ points: string; fill: string }>;
+}> = [
+  {
+    name: "left",
+    faces: [
+      { points: "400,437 252,511 104,437 252,363", fill: "#82ccfb" },
+      { points: "104,437 252,511 252,697 104,623", fill: "#46a8ec" },
+      { points: "252,511 400,437 400,623 252,697", fill: "#2c84c8" },
+    ],
+  },
+  {
+    name: "right",
+    faces: [
+      { points: "400,437 548,511 696,437 548,363", fill: "#ffe169" },
+      { points: "400,437 548,511 548,697 400,623", fill: "#f3b622" },
+      { points: "548,511 696,437 696,623 548,697", fill: "#d99409" },
+    ],
+  },
+  {
+    name: "top",
+    faces: [
+      { points: "400,103 548,177 400,251 252,177", fill: "#ff7d70" },
+      { points: "252,177 400,251 400,437 252,363", fill: "#e95747" },
+      { points: "400,251 548,177 548,363 400,437", fill: "#c93e30" },
+    ],
+  },
+];
+
 interface StackedBoxesMarkProps {
   /** Diameter in pixels. */
   size?: number;
   className?: string;
   /** Optional test id for the root element. */
   testId?: string;
+  /**
+   * Tags each box with `fh-mark-box fh-mark-box--<name>` so an enclosing
+   * animation (the boot splash) can drop the boxes in one at a time.
+   * Rendering is identical either way.
+   */
+  animated?: boolean;
 }
 
 /**
@@ -38,6 +79,7 @@ export function StackedBoxesMark({
   size = 24,
   className,
   testId = "stacked-boxes-mark",
+  animated = false,
 }: StackedBoxesMarkProps) {
   return (
     <svg
@@ -49,24 +91,22 @@ export function StackedBoxesMark({
       aria-hidden="true"
       className={cn("shrink-0 select-none", className)}
     >
-      <g
-        stroke="#111111"
-        strokeWidth={18}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      >
-        <polygon points="400,437 252,511 104,437 252,363" fill="#82ccfb" />
-        <polygon points="104,437 252,511 252,697 104,623" fill="#46a8ec" />
-        <polygon points="252,511 400,437 400,623 252,697" fill="#2c84c8" />
-
-        <polygon points="400,437 548,511 696,437 548,363" fill="#ffe169" />
-        <polygon points="400,437 548,511 548,697 400,623" fill="#f3b622" />
-        <polygon points="548,511 696,437 696,623 548,697" fill="#d99409" />
-
-        <polygon points="400,103 548,177 400,251 252,177" fill="#ff7d70" />
-        <polygon points="252,177 400,251 400,437 252,363" fill="#e95747" />
-        <polygon points="400,251 548,177 548,363 400,437" fill="#c93e30" />
-      </g>
+      {BOXES.map((box) => (
+        <g
+          key={box.name}
+          className={
+            animated ? `fh-mark-box fh-mark-box--${box.name}` : undefined
+          }
+          stroke="#111111"
+          strokeWidth={18}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        >
+          {box.faces.map((face) => (
+            <polygon key={face.points} points={face.points} fill={face.fill} />
+          ))}
+        </g>
+      ))}
 
       <g transform="matrix(1, 0.5, 0, 1, 104, 437)">
         <rect

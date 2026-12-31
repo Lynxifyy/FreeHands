@@ -6,7 +6,6 @@ import {
   getAgentServerClientOptions,
 } from "#/api/agent-server-client-options";
 import { resolveAbsoluteAgentServerPath } from "#/api/agent-server-home";
-import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 const UUID_PATTERN =
@@ -67,6 +66,13 @@ export async function buildWorkspaceUploadPath(
  * the resolution step in {@link buildWorkspaceUploadPath} means both the
  * local and cloud legs share a single resolution point with the correct
  * override context.
+ *
+ * The agent-server rejects any path outside the conversation's runtime
+ * workspace ("path must be inside the conversation workspace"), and the
+ * folder a user attached at creation time (`selected_workspace`) is *not*
+ * that workspace — a conversation may run in a per-conversation worktree, in
+ * a different mount, or in the server's default workspace. So the runtime
+ * `workspace.working_dir` is the only safe anchor.
  */
 export async function resolveConversationUploadWorkingDir(
   conversationId: string,
@@ -77,11 +83,6 @@ export async function resolveConversationUploadWorkingDir(
     currentConversation.workspace?.working_dir?.trim()
   ) {
     return currentConversation.workspace.working_dir.trim();
-  }
-
-  const stored = getStoredConversationMetadata(conversationId);
-  if (stored?.selected_workspace?.trim()) {
-    return stored.selected_workspace.trim();
   }
 
   if (UUID_PATTERN.test(conversationId)) {

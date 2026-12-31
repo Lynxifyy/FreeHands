@@ -267,14 +267,22 @@ export function ConversationCard({
       data-active={isActive ? "true" : "false"}
       onClick={onClick}
       className={cn(
-        "group relative h-auto w-full cursor-pointer rounded-3xl border border-transparent px-3 py-2.5",
-        "transition-all duration-200",
+        "group relative h-auto w-full cursor-pointer rounded-xl border px-3 py-2.5",
+        "transition-[background-color,border-color,box-shadow,transform] duration-150 ease-out",
+        "active:scale-[0.995]",
         !contextMenuOpen &&
-          "hover:border-border/70 hover:bg-surface hover:ring-1 hover:ring-primary/25 hover:shadow-[0_10px_30px_-22px_rgba(59,130,246,0.9)]",
+          "border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05] hover:shadow-[0_10px_30px_-24px_rgba(0,0,0,0.9)]",
         (isActive || contextMenuOpen) &&
-          "border-white/10 bg-[linear-gradient(135deg,rgba(59,130,246,0.16),rgba(168,85,247,0.14),rgba(236,72,153,0.1))] ring-2 ring-primary/30 shadow-[0_10px_28px_-18px_rgba(168,85,247,0.9)]",
+          "border-primary/45 bg-[linear-gradient(135deg,rgba(59,130,246,0.16),rgba(168,85,247,0.14),rgba(236,72,153,0.1))] shadow-[0_10px_28px_-18px_rgba(168,85,247,0.9)]",
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute top-2 bottom-2 left-0 w-0.75 rounded-full transition-opacity duration-150",
+          isActive ? "bg-primary opacity-100" : "opacity-0",
+        )}
+      />
       <div className="flex items-center w-full min-w-0">
         <div className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
           <ConversationCardHeader

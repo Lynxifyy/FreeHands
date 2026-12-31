@@ -1,6 +1,7 @@
 package dev.openhands.agentcanvas;
 
 import android.os.Bundle;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -30,6 +31,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Keeps the branded starting window on screen until the first frame is
+        // drawn, then hands the activity to `AppTheme.NoActionBar`.
+        SplashScreen.installSplashScreen(this);
         registerPlugin(FreeHandsUpdaterPlugin.class);
         registerPlugin(FreeHandsOnDevicePlugin.class);
         super.onCreate(savedInstanceState);
