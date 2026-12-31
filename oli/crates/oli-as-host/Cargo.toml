@@ -1,0 +1,15 @@
+[package]
+name = "oli-as-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+libloading = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

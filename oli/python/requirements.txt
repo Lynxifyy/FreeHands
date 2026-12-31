@@ -1,0 +1,3 @@
+# Oli's brain uses the Python standard library only (sqlite3, json, re, ast).
+# Nothing to install; this file exists so `pip install -r` is a no-op rather than
+# an error.

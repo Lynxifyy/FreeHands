@@ -1,0 +1,15 @@
+[skill]
+id = "diff-review"
+name = "Diff review"
+version = "0.1.0"
+description = "Summarise what changed in the working tree"
+triggers = ["review the diff", "review my changes", "diff review"]
+permissions = ["git:read"]
+
+[[tools]]
+name = "review"
+description = "Status plus the diff that follows from it"
+steps = [
+  { tool = "git_status", args = {} },
+  { tool = "git_diff", args = {} },
+]

@@ -1,0 +1,14 @@
+[skill]
+id = "test-watch"
+name = "Test watch"
+version = "0.1.0"
+description = "Run the suite and report the tail of the output"
+triggers = ["watch the tests", "test watch"]
+permissions = ["shell:exec"]
+
+[[tools]]
+name = "run"
+description = "Detect and run the repository test command"
+steps = [
+  { tool = "run_tests", args = { timeout_seconds = 300 } },
+]

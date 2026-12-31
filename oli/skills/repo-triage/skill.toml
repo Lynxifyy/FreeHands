@@ -1,0 +1,20 @@
+[skill]
+id = "repo-triage"
+name = "Repository triage"
+version = "0.1.0"
+description = "Turn a vague phrase into the file that owns it"
+triggers = ["triage", "which file owns", "who owns"]
+permissions = ["fs:read"]
+
+[scripts]
+entry = "triage.as"
+hot_reload = true
+hooks = ["on_load", "on_turn"]
+
+[[tools]]
+name = "locate"
+description = "Search the code, then read the best hit"
+steps = [
+  { tool = "search_text", args = { query = "${query}", limit = 5 } },
+  { tool = "read_file", args = { path = "${steps.search_text.paths.0}" } },
+]

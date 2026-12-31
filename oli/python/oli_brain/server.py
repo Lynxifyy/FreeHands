@@ -179,6 +179,10 @@ class Brain:
         if missing:
             return self._clarify(intent, slots, missing, text)
 
+        if intent in (Intent.SEARCH_CODE, Intent.EXPLAIN_SYMBOL) and self.index.count() == 0:
+            self._notify_phase(PHASE_RETRIEVING, "Building the index", 0.4)
+            self.index.build(self.config.workspace)
+
         return self._execute(intent, slots, classification.confidence)
 
     # ------------------------------------------------------------ sub-pipelines
@@ -212,13 +216,37 @@ class Brain:
         slots = dict(proposal.slots)
         if resolution == "choose" and proposal.options:
             slots["path"] = proposal.options[0]
-        return self._execute(proposal.intent, slots, 1.0)
+        return self._execute(proposal.intent, slots, 1.0, confirmed=True)
 
-    def _execute(self, intent: str, slots: dict, confidence: float) -> TurnOutcome:
+    def _execute(
+        self, intent: str, slots: dict, confidence: float, confirmed: bool = False
+    ) -> TurnOutcome:
         plan = build_plan(intent, slots)
         self._notify_phase(PHASE_PLANNING, f"{len(plan.calls)} tool call(s) planned", 0.5)
 
-        if plan.needs_confirmation():
+        if plan.needs_confirmation() and not confirmed and plan.calls[-1].tool != "patch_file":
+            proposal = self.dialogue.propose_shell(
+                Proposal(
+                    kind="shell",
+                    prompt="Run this plan?",
+                    intent=intent,
+                    slots=slots,
+                    args={"calls": [
+                        {"tool": call.tool, "args": call.args, "reason": call.reason}
+                        for call in plan.calls
+                    ]},
+                )
+            )
+            message = (
+                "This needs your approval:\n"
+                + "\n".join(f"- `{call.tool}`" for call in plan.calls)
+                + "\n\nReply `yes` to run it or `no` to cancel."
+            )
+            self._notify_phase(PHASE_AWAITING, "Waiting for your confirmation")
+            self._message(message)
+            return TurnOutcome(message, PHASE_AWAITING, awaiting=proposal)
+
+        if plan.needs_confirmation() and not confirmed:
             proposal = self.dialogue.propose_patch(
                 Proposal(
                     kind="patch",
@@ -298,7 +326,7 @@ class Brain:
         if intent == Intent.READ_FILE:
             start, end = slots.get("line_range", (1, 0))
             return templates.render_read(
-                slots.get("path", ""), outputs.get("read_file", ""), start, end
+                slots.get("path", ""), _text(outputs.get("read_file", "")), start, end
             )
         if intent == Intent.EXPLAIN_SYMBOL:
             name = slots.get("symbol", slots.get("symbol_or_path", ""))
@@ -307,11 +335,11 @@ class Brain:
                 name, symbols, self.index.search(name, limit=3)
             )
         if intent == Intent.GIT_STATUS:
-            return templates.render_git_status(outputs.get("git_status", ""))
+            return templates.render_git_status(_text(outputs.get("git_status", "")))
         if intent == Intent.GIT_DIFF:
-            return templates.render_git_diff(outputs.get("git_diff", ""))
+            return templates.render_git_diff(_text(outputs.get("git_diff", "")))
         if intent == Intent.RUN_TESTS:
-            output = outputs.get("run_tests", "")
+            output = _text(outputs.get("run_tests", ""))
             return templates.render_tests(
                 slots.get("test_command") or "tests", "failed" not in output.lower(), output
             )
@@ -361,7 +389,27 @@ class Brain:
     def confirm(self, patch_id: str) -> dict:
         proposal = self.dialogue.pending
         if proposal is None:
-            raise RpcError(-32602, f"no patch pending for {patch_id}")
+            raise RpcError(-32602, f"nothing is waiting for confirmation ({patch_id})")
+        if proposal.kind != "patch":
+            calls = proposal.args.get("calls", [])
+            outputs = []
+            for index, call in enumerate(calls, start=1):
+                result = self._invoke(call["tool"], call["args"], call.get("reason", ""))
+                outputs.append(result.output if result.ok else (result.error or ""))
+                self._notify_trace(
+                    trace_id=f"tr_{self.turns}_confirmed_{index}",
+                    tool=call["tool"],
+                    status="ok" if result.ok else "error",
+                    duration_ms=result.duration_ms,
+                    summary=_summarize(call["tool"], result),
+                    output_preview=result.output[:600],
+                )
+                if not result.ok:
+                    self.dialogue.clear()
+                    return {"ok": False, "output": result.error or "failed"}
+            self.dialogue.clear()
+            self._notify_phase(PHASE_IDLE, "")
+            return {"ok": True, "output": "\n".join(outputs)}
         call_args = dict(proposal.args)
         call_args["dry_run"] = False
         call_args["patch_id"] = patch_id
@@ -376,6 +424,24 @@ class Brain:
             output_preview=result.output[:600],
         )
         return {"ok": result.ok, "output": result.output}
+
+
+def _payload(output: str) -> dict:
+    try:
+        value = json.loads(output)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _text(output: str) -> str:
+    """Tools return JSON; templates want the human-readable field."""
+    payload = _payload(output)
+    for key in ("output", "stdout", "content"):
+        value = payload.get(key)
+        if isinstance(value, str):
+            return value
+    return output
 
 
 def _summarize(tool: str, result: ToolResult) -> str:

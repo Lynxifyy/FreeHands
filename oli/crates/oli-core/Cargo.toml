@@ -1,0 +1,23 @@
+[package]
+name = "oli-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "oli"
+path = "src/main.rs"
+
+[dependencies]
+oli-ipc = { path = "../oli-ipc" }
+oli-as-host = { path = "../oli-as-host" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+tungstenite = "0.24"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
