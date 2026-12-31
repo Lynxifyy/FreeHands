@@ -582,4 +582,23 @@ describe("Sidebar", () => {
       JSON.stringify("/customize"),
     );
   });
+
+  it("opens Oli's own page and marks the link active there", () => {
+    // Arrange / Act: render the sidebar while the user is on /oli.
+    renderSidebar("/oli");
+
+    // Assert: the Oli entry targets the dedicated route, not agent settings.
+    const link = screen.getByTestId("sidebar-oli-link");
+    expect(link).toHaveAttribute("href", "/oli");
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(link).toContainElement(within(link).getByTestId("oli-robot-head"));
+  });
+
+  it("leaves the Oli link inactive outside /oli", () => {
+    renderSidebar("/settings/agents");
+
+    expect(screen.getByTestId("sidebar-oli-link")).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
 });
