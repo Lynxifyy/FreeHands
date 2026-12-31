@@ -84,6 +84,7 @@ import {
   existingTarballDisplayName,
   parseEventTestPayload,
 } from "./automation-setup-form";
+import { useAutomationFieldStreaming } from "./use-automation-field-streaming";
 import {
   DEFAULT_CUSTOM_SCHEDULE,
   DEFAULT_EVENT_KEY,
@@ -143,8 +144,10 @@ const addOptionButtonClassName = cn(
 const DEFAULT_TIMEOUT_SECONDS = "600";
 const PREFLIGHT_TARBALL_PATH =
   "oh-internal://uploads/00000000-0000-0000-0000-000000000000";
-export const AGENT_FIELD_STREAM_CHARACTER_DELAY_MS = 12;
-export const AGENT_FIELD_STREAM_SETTLE_DELAY_MS = 160;
+export {
+  AGENT_FIELD_STREAM_CHARACTER_DELAY_MS,
+  AGENT_FIELD_STREAM_SETTLE_DELAY_MS,
+} from "./use-automation-field-streaming";
 
 const TIMEZONE_OPTIONS = [
   "America/New_York",
@@ -208,17 +211,6 @@ const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_HEADER = "X-Signature-256";
 const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME: CustomWebhookSignatureScheme =
   "hmac_sha256_hex";
 
-const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
-  "kind",
-  "triggerKind",
-  "frequency",
-  "weekday",
-  "model",
-  "agentProfileId",
-  "showTimeout",
-  "time",
-  "pluginList",
-]);
 const streamingFieldHighlightClassName =
   "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
 
@@ -253,13 +245,6 @@ function sortFieldsByRenderOrder(
       AUTOMATION_SETUP_FIELD_RENDER_ORDER.indexOf(first) -
       AUTOMATION_SETUP_FIELD_RENDER_ORDER.indexOf(second),
   );
-}
-
-function shouldCharacterStreamField(
-  field: AutomationSetupField,
-  value: AutomationSetupFormValues[AutomationSetupField],
-): value is string {
-  return typeof value === "string" && !NON_CHARACTER_STREAM_FIELDS.has(field);
 }
 
 function streamingHighlightClassName(isStreaming: boolean) {
@@ -412,19 +397,12 @@ export function AutomationSetupPanel({
   const [existingCustomTarballPath, setExistingCustomTarballPath] = useState(
     draft.existingCustomTarballPath ?? "",
   );
-  const streamQueueRef = useRef<
-    {
-      field: AutomationSetupField;
-      value: AutomationSetupFormValues[AutomationSetupField];
-      metadata?: NonNullable<
-        AutomationSetupDraft["fieldMetadata"]
-      >[AutomationSetupField];
-    }[]
-  >([]);
-  const isStreamProcessingRef = useRef(false);
-  const streamGenerationRef = useRef(0);
-  const streamTimeoutsRef = useRef<number[]>([]);
-  const processQueuedStreamsRef = useRef<() => void>(() => {});
+  const { clearQueuedStreams, enqueueStreams, getQueuedFields } =
+    useAutomationFieldStreaming({
+      setForm,
+      setStreamingField,
+      setFieldMetadata,
+    });
 
   useEffect(() => {
     latestConversationTagsRef.current = conversationTags;
@@ -626,111 +604,6 @@ export function AutomationSetupPanel({
     setEventTestPayload(buildDefaultEventTestPayload(eventSource, eventKey));
   }, [eventSource, eventKey, isEventTestPayloadDirty]);
 
-  const clearQueuedStreams = useCallback(() => {
-    streamGenerationRef.current += 1;
-    for (const timeoutId of streamTimeoutsRef.current) {
-      window.clearTimeout(timeoutId);
-    }
-    streamTimeoutsRef.current = [];
-    streamQueueRef.current = [];
-    isStreamProcessingRef.current = false;
-    setStreamingField(null);
-  }, []);
-
-  const scheduleStreamStep = useCallback(
-    (callback: () => void, delay: number, generation: number) => {
-      const timeoutId = window.setTimeout(() => {
-        streamTimeoutsRef.current = streamTimeoutsRef.current.filter(
-          (queuedTimeoutId) => queuedTimeoutId !== timeoutId,
-        );
-        if (generation !== streamGenerationRef.current) return;
-        callback();
-      }, delay);
-      streamTimeoutsRef.current.push(timeoutId);
-    },
-    [],
-  );
-
-  const finishCurrentStream = useCallback(
-    (
-      field: AutomationSetupField,
-      metadata:
-        | NonNullable<
-            AutomationSetupDraft["fieldMetadata"]
-          >[AutomationSetupField]
-        | undefined,
-      generation: number,
-    ) => {
-      if (metadata) {
-        setFieldMetadata((previous) => ({ ...previous, [field]: metadata }));
-      }
-      isStreamProcessingRef.current = false;
-      scheduleStreamStep(
-        () => processQueuedStreamsRef.current(),
-        AGENT_FIELD_STREAM_SETTLE_DELAY_MS,
-        generation,
-      );
-    },
-    [scheduleStreamStep],
-  );
-
-  const processQueuedStreams = useCallback(() => {
-    if (isStreamProcessingRef.current) return;
-    const nextStream = streamQueueRef.current.shift();
-    if (!nextStream) {
-      setStreamingField(null);
-      return;
-    }
-
-    const generation = streamGenerationRef.current;
-    isStreamProcessingRef.current = true;
-    setStreamingField(nextStream.field);
-
-    if (!shouldCharacterStreamField(nextStream.field, nextStream.value)) {
-      setForm((previous) => ({
-        ...previous,
-        [nextStream.field]: nextStream.value,
-      }));
-      finishCurrentStream(nextStream.field, nextStream.metadata, generation);
-      return;
-    }
-
-    const streamValue = nextStream.value;
-    setForm((previous) => ({ ...previous, [nextStream.field]: "" }));
-    let nextCharacterIndex = 0;
-    const streamNextCharacter = () => {
-      nextCharacterIndex += 1;
-      setForm((previous) => ({
-        ...previous,
-        [nextStream.field]: streamValue.slice(0, nextCharacterIndex),
-      }));
-      if (nextCharacterIndex < streamValue.length) {
-        scheduleStreamStep(
-          streamNextCharacter,
-          AGENT_FIELD_STREAM_CHARACTER_DELAY_MS,
-          generation,
-        );
-        return;
-      }
-      finishCurrentStream(nextStream.field, nextStream.metadata, generation);
-    };
-
-    scheduleStreamStep(
-      streamNextCharacter,
-      AGENT_FIELD_STREAM_CHARACTER_DELAY_MS,
-      generation,
-    );
-  }, [finishCurrentStream, scheduleStreamStep]);
-
-  processQueuedStreamsRef.current = processQueuedStreams;
-
-  useEffect(
-    () => () => {
-      clearQueuedStreams();
-    },
-    [clearQueuedStreams],
-  );
-
   useEffect(() => {
     if (!conversationId) return undefined;
     initializeAutomationFormSession(conversationId, {
@@ -765,7 +638,7 @@ export function AutomationSetupPanel({
 
         const protectedFields = new Set<AutomationSetupField>([
           ...agentFields,
-          ...streamQueueRef.current.map((queuedStream) => queuedStream.field),
+          ...getQueuedFields(),
           ...(streamingField ? [streamingField] : []),
         ]);
         setForm((previous) => {
@@ -786,17 +659,22 @@ export function AutomationSetupPanel({
           }
           return syncedMetadata;
         });
-        streamQueueRef.current.push(
-          ...agentFields.map((field) => ({
+        enqueueStreams(
+          agentFields.map((field) => ({
             field,
             value: nextForm[field],
             metadata: nextMetadata[field],
           })),
         );
-        processQueuedStreamsRef.current();
       },
     );
-  }, [clearQueuedStreams, conversationId, streamingField]);
+  }, [
+    clearQueuedStreams,
+    conversationId,
+    enqueueStreams,
+    getQueuedFields,
+    streamingField,
+  ]);
 
   const updateField = <FieldName extends AutomationSetupField>(
     field: FieldName,
