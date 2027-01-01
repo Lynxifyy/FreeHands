@@ -5,7 +5,10 @@ import {
   type AgentServerClientOverrides,
   getAgentServerClientOptions,
 } from "#/api/agent-server-client-options";
-import { resolveAbsoluteAgentServerPath } from "#/api/agent-server-home";
+import {
+  getAgentServerProcessDir,
+  resolveAbsoluteAgentServerPath,
+} from "#/api/agent-server-home";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 const UUID_PATTERN =
@@ -57,32 +60,65 @@ export async function buildWorkspaceUploadPath(
 }
 
 /**
- * Candidate absolute destination paths for one uploaded file, best first.
+ * Candidate absolute *directories* a file upload may land in, best first.
  *
- * A relative `working_dir` does not say where the conversation workspace is
- * mounted: the published binary anchors it under `~/workspace/project`, while a
- * container-hosted agent-server keeps it at `/workspace/project`. Only the
- * server knows which, and it answers "path must be inside the conversation
- * workspace" for the wrong guess, so callers walk this list until one is
- * accepted. Absolute working dirs need no fallback.
+ * The agent-server only accepts a destination inside the conversation
+ * workspace, and it computes that workspace as `Path(working_dir).resolve()`
+ * — which anchors a *relative* `working_dir` at the server's own process
+ * directory, not at `Path.home()`. Those differ whenever the server runs from
+ * a data dir (the launcher starts it in `<state>/workspaces`), and the
+ * mismatch is what surfaced as "file sending is broken" with a 422 "path must
+ * be inside the conversation workspace": every home-anchored guess was
+ * rejected.
+ *
+ * So the process directory leads the list, and the home/root anchors stay as
+ * fallbacks for backends where bash is unavailable or the server does anchor
+ * relative dirs at home. Absolute working dirs need no fallback.
  */
+export async function buildWorkspaceUploadDirCandidates(
+  workingDir: string,
+  overrides: AgentServerClientOverrides = {},
+): Promise<string[]> {
+  const trimmed = workingDir.replace(/[/\\]+$/, "");
+  if (trimmed && /^(?:[a-zA-Z]:|[\\/])/.test(trimmed)) return [trimmed];
+
+  const homeAnchored = await resolveAbsoluteWorkspacePath(trimmed, overrides);
+  if (!trimmed) return [homeAnchored];
+
+  const processDir = await getAgentServerProcessDir(overrides);
+  const processAnchored = processDir
+    ? `${processDir.replace(/[/\\]+$/, "")}/${trimmed}`
+    : null;
+  return [
+    ...new Set(
+      [processAnchored, homeAnchored, `/${trimmed}`].filter(
+        (dir): dir is string => Boolean(dir),
+      ),
+    ),
+  ];
+}
+
+/** Join one of {@link buildWorkspaceUploadDirCandidates} with a file name. */
+export function buildWorkspaceUploadPathIn(
+  directory: string,
+  fileName: string,
+): string {
+  return `${directory.replace(/[/\\]+$/, "")}/${getSafeUploadFileName(fileName)}`;
+}
+
+/** Candidate absolute destination paths for one uploaded file, best first. */
 export async function buildWorkspaceUploadPathCandidates(
   fileName: string,
   workingDir: string,
   overrides: AgentServerClientOverrides = {},
 ): Promise<string[]> {
-  const homeAnchored = await buildWorkspaceUploadPath(
-    fileName,
+  const directories = await buildWorkspaceUploadDirCandidates(
     workingDir,
     overrides,
   );
-  const trimmed = workingDir.replace(/[/\\]+$/, "");
-  if (!trimmed || /^(?:[a-zA-Z]:|[\\/])/.test(trimmed)) return [homeAnchored];
-
-  const rootAnchored = `/${trimmed}/${getSafeUploadFileName(fileName)}`;
-  return rootAnchored === homeAnchored
-    ? [homeAnchored]
-    : [homeAnchored, rootAnchored];
+  return directories.map((directory) =>
+    buildWorkspaceUploadPathIn(directory, fileName),
+  );
 }
 
 /**

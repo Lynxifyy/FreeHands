@@ -5,7 +5,8 @@ import { batchGetCloudConversations } from "#/api/cloud/conversation-service.api
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import type { FileUploadSuccessResponse } from "#/api/open-hands.types";
 import {
-  buildWorkspaceUploadPathCandidates,
+  buildWorkspaceUploadDirCandidates,
+  buildWorkspaceUploadPathIn,
   getSafeUploadFileName,
   isOutsideConversationWorkspaceError,
   resolveConversationUploadWorkingDir,
@@ -158,19 +159,21 @@ async function uploadFilesToRuntime(options: {
     }),
   );
 
+  // @spec WUP-001 — Resolved once per batch: every file shares the working
+  // dir, and the process-dir probe is a server round-trip. The server accepts
+  // only paths inside the conversation workspace and rejects the other
+  // candidates with 422 "path must be inside the conversation workspace",
+  // which used to surface as "file sending is broken".
+  const uploadDirs = await buildWorkspaceUploadDirCandidates(workingDir, {
+    conversationUrl,
+    sessionApiKey,
+  });
+
   const uploadFile = async (file: File) => {
     try {
       const safeName = getSafeUploadFileName(file.name);
-      // @spec WUP-001 — Try every plausible absolute destination: the home
-      // anchor first (published binary / macOS), then the root anchor (a
-      // container-hosted server whose workspace is `/workspace/project`). The
-      // server accepts only paths inside the conversation workspace and
-      // rejects the other guess with 422 "path must be inside the conversation
-      // workspace", which used to surface as "file sending is broken".
-      const candidates = await buildWorkspaceUploadPathCandidates(
-        file.name,
-        workingDir,
-        { conversationUrl, sessionApiKey },
+      const candidates = uploadDirs.map((dir) =>
+        buildWorkspaceUploadPathIn(dir, file.name),
       );
       await uploadToFirstAcceptedPath(workspace, file, candidates);
       return { uploadedFile: safeName, skippedFile: null };

@@ -1,5 +1,5 @@
 // @spec WUP-001 — Resolve relative working dirs against /api/file/home
-import { FileClient } from "@openhands/typescript-client/clients";
+import { BashClient, FileClient } from "@openhands/typescript-client/clients";
 import {
   getAgentServerClientOptions,
   type AgentServerClientOverrides,
@@ -15,6 +15,7 @@ import {
  * callers share a single in-flight request.
  */
 const homeDirCache = new Map<string, Promise<string>>();
+const processDirCache = new Map<string, Promise<string | null>>();
 
 function isAbsolutePath(path: string): boolean {
   // Treat POSIX-style and Windows-style absolute paths as absolute.
@@ -80,6 +81,49 @@ export async function getAgentServerHomeDir(
 /** Test-only helper. */
 export function clearAgentServerHomeDirCache(): void {
   homeDirCache.clear();
+  processDirCache.clear();
+}
+
+/**
+ * The agent-server's process working directory, via `pwd` on the bash route.
+ *
+ * A conversation whose `working_dir` is relative is resolved by the server
+ * against this directory (`Path(working_dir).resolve()`), so the upload guard
+ * only accepts paths under `<process dir>/<working_dir>`. No file endpoint
+ * reports it — `/api/file/home` is `Path.home()`, which is a different
+ * directory whenever the server is spawned from a data dir — and the bash
+ * route is the only place the server tells us where it is running.
+ *
+ * Returns `null` when the backend refuses bash (execution disabled, auth
+ * policy), so callers can fall back to guessing instead of failing.
+ */
+export async function getAgentServerProcessDir(
+  overrides: AgentServerClientOverrides = {},
+): Promise<string | null> {
+  const options = getAgentServerClientOptions(overrides);
+  const cacheKey = options.host;
+  const cached = processDirCache.get(cacheKey);
+  if (cached) return cached;
+
+  // Never rejects: callers treat a missing process dir as "no anchor" and fall
+  // back to the other candidates, and concurrent uploads share this promise.
+  const lookup = (async () => {
+    try {
+      const output = await new BashClient({
+        host: options.host,
+        apiKey: options.apiKey,
+      }).executeCommand("pwd", undefined, 10);
+      const cwd = output.stdout?.trim();
+      return cwd && isAbsolutePath(cwd) ? cwd.replace(/[/\\]+$/, "") : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  processDirCache.set(cacheKey, lookup);
+  const cwd = await lookup;
+  if (!cwd) processDirCache.delete(cacheKey);
+  return cwd;
 }
 
 /**

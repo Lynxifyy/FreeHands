@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildWorkspaceUploadPath,
+  buildWorkspaceUploadPathCandidates,
   getSafeUploadFileName,
   resolveAbsoluteWorkspacePath,
   resolveConversationUploadWorkingDir,
@@ -13,10 +14,14 @@ import {
 } from "#/api/conversation-metadata-store";
 
 const mockGetHome = vi.fn();
+const mockExecuteCommand = vi.fn();
 
 vi.mock("@openhands/typescript-client/clients", () => ({
   FileClient: vi.fn(function FileClientMock() {
     return { getHome: mockGetHome };
+  }),
+  BashClient: vi.fn(function BashClientMock() {
+    return { executeCommand: mockExecuteCommand };
   }),
 }));
 
@@ -43,6 +48,8 @@ beforeEach(() => {
   clearAgentServerHomeDirCache();
   mockGetHome.mockReset();
   mockGetHome.mockResolvedValue({ home: "/Users/test" });
+  mockExecuteCommand.mockReset();
+  mockExecuteCommand.mockResolvedValue({ stdout: "/srv/state/workspaces\n" });
 });
 
 describe("workspace-upload-path", () => {
@@ -51,6 +58,44 @@ describe("workspace-upload-path", () => {
     const resolved = await resolveAbsoluteWorkspacePath("workspace/project");
     expect(resolved).toBe("/Users/test/workspace/project");
     expect(mockGetHome).toHaveBeenCalledTimes(1);
+  });
+
+  // @spec WUP-001 — the process dir is where the server anchors a relative
+  // working dir, so it is the destination the upload guard accepts.
+  it("leads with the process-dir anchor for a relative working dir", async () => {
+    const candidates = await buildWorkspaceUploadPathCandidates(
+      "a.txt",
+      "workspace/project/abc",
+    );
+
+    expect(candidates[0]).toBe(
+      "/srv/state/workspaces/workspace/project/abc/a.txt",
+    );
+    expect(candidates).toContain("/Users/test/workspace/project/abc/a.txt");
+  });
+
+  // @spec WUP-001 — a backend that refuses bash still gets the home anchor.
+  it("falls back to the home anchor when the server refuses bash", async () => {
+    mockExecuteCommand.mockRejectedValue(new Error("bash disabled"));
+
+    const candidates = await buildWorkspaceUploadPathCandidates(
+      "a.txt",
+      "workspace/project/abc",
+    );
+
+    expect(candidates[0]).toBe("/Users/test/workspace/project/abc/a.txt");
+    expect(candidates).toContain("/workspace/project/abc/a.txt");
+  });
+
+  // @spec WUP-001 — absolute working dirs are already the workspace.
+  it("returns the working dir itself for absolute paths", async () => {
+    const candidates = await buildWorkspaceUploadPathCandidates(
+      "a.txt",
+      "/workspace/project/abc",
+    );
+
+    expect(candidates).toEqual(["/workspace/project/abc/a.txt"]);
+    expect(mockExecuteCommand).not.toHaveBeenCalled();
   });
 
   // @spec WUP-001 — absolute inputs pass through, no /file/home round-trip.

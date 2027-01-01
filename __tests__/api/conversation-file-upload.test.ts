@@ -11,6 +11,7 @@ import { clearAgentServerHomeDirCache } from "#/api/agent-server-home";
 
 const fileUploadMock = vi.fn();
 const getHomeMock = vi.fn();
+const executeCommandMock = vi.fn();
 
 vi.mock("@openhands/typescript-client/workspace/remote-workspace", () => ({
   RemoteWorkspace: vi.fn(function RemoteWorkspaceMock() {
@@ -21,6 +22,9 @@ vi.mock("@openhands/typescript-client/workspace/remote-workspace", () => ({
 vi.mock("@openhands/typescript-client/clients", () => ({
   FileClient: vi.fn(function FileClientMock() {
     return { getHome: getHomeMock };
+  }),
+  BashClient: vi.fn(function BashClientMock() {
+    return { executeCommand: executeCommandMock };
   }),
 }));
 
@@ -53,11 +57,13 @@ describe("uploadFilesToConversation", () => {
     batchGetCloudConversations.mockReset();
     getHomeMock.mockReset();
     getHomeMock.mockResolvedValue({ home: "/Users/test" });
+    executeCommandMock.mockReset();
+    executeCommandMock.mockResolvedValue({ stdout: "/srv/state/workspaces\n" });
   });
 
-  // @spec WUP-001 — Default-fallback relative working dirs are resolved
-  // against /api/file/home, not the filesystem root.
-  it("uploads local conversations under the agent-server home dir when working dir is relative", async () => {
+  // @spec WUP-001 — A relative working dir is resolved by the server against
+  // its own process directory, so that is where the upload has to land.
+  it("uploads under the agent-server process dir when the working dir is relative", async () => {
     setRegisteredBackends([
       {
         id: "local-1",
@@ -69,17 +75,21 @@ describe("uploadFilesToConversation", () => {
     ]);
     setActiveSelection({ backendId: "local-1" });
 
-    const result = await uploadFilesToConversation("conv-1", [
-      makeFile("a.txt"),
-    ]);
+    const result = await uploadFilesToConversation(
+      "conv-1",
+      [makeFile("a.txt")],
+      {
+        id: "conv-1",
+        workspace: { working_dir: "workspace/project/abc" },
+      } as never,
+    );
 
     expect(fileUploadMock).toHaveBeenCalledWith(
       expect.objectContaining({ name: "a.txt" }),
-      "/Users/test/workspace/project/a.txt",
+      "/srv/state/workspaces/workspace/project/abc/a.txt",
     );
     expect(result.uploaded_files).toEqual(["a.txt"]);
     expect(batchGetCloudConversations).not.toHaveBeenCalled();
-    expect(getHomeMock).toHaveBeenCalled();
   });
 
   it("retries a relative upload at the container root when the server rejects the home anchor", async () => {
@@ -93,6 +103,7 @@ describe("uploadFilesToConversation", () => {
       },
     ]);
     setActiveSelection({ backendId: "local-1" });
+    executeCommandMock.mockRejectedValue(new Error("bash disabled"));
     fileUploadMock
       .mockRejectedValueOnce(
         new Error(
