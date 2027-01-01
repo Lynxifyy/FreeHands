@@ -1,6 +1,6 @@
 name: Android APK
 
-# Builds the FreeHands Android app: the Flutter web bundle is copied into the
+# Builds the FreeHands Android app: the React web bundle is copied into the
 # Capacitor Android project (`npx cap sync android`) and Gradle produces a
 # debug APK for QA plus a release APK attached to the GitHub Release.
 #
@@ -69,14 +69,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
       - name: Build web bundle
-        run: npm run flutter:build
+        run: npm run build
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
