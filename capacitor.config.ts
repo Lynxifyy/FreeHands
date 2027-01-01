@@ -1,22 +1,21 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
- * Android shell for the Flutter build of the app.
+ * Android shell for the app.
  *
- * `webDir` points at the Flutter web output (`npm run flutter:build`), which
- * `npx cap sync android` copies into the WebView. The shell is the same thin
- * container as before: it talks to a *remote* agent-server the user configures
- * in Settings, and the native plugins it registers (on-device agent, in-app
- * updater) are reached from Dart through `window.Capacitor` (see
- * `flutter/lib/platform/host_bridge_web.dart`). `server.androidScheme: "https"` keeps the WebView
- * origin secure so `crypto.subtle`, service workers and the SPA router behave
- * as they do in a browser tab. OAuth/LLM flows that leave the app use the
- * system browser instead of navigating this WebView.
+ * `webDir` is the React build (`npm run build:app`), the full product UI, which
+ * `npx cap sync android` copies into the WebView. The Flutter port is not a
+ * drop-in replacement yet, so it is opt-in: build it with
+ * `npm run android:sync:flutter` (`webDir` = `flutter/build/web`) or point
+ * `FREEHANDS_WEB_DIR` at any other bundle. The shell talks to a *remote*
+ * agent-server the user configures in Settings. `server.androidScheme: "https"`
+ * keeps the WebView origin secure so `crypto.subtle`, service workers and the
+ * SPA router behave as they do in a browser tab.
  */
 const config: CapacitorConfig = {
   appId: "dev.openhands.agentcanvas",
   appName: "FreeHands",
-  webDir: "flutter/build/web",
+  webDir: process.env.FREEHANDS_WEB_DIR ?? "build",
   android: {
     // The app origin is https://localhost; never downgrade it to http.
     allowMixedContent: false,

@@ -370,10 +370,17 @@ const config = {
     { from: "../scripts", to: "scripts", filter: ["**/*.mjs", "**/*.cjs"] },
     // Centralised version / port / path config
     { from: "../config", to: "config" },
-    // Pre-built static frontend. `npm run build:desktop` builds the Flutter
-    // app first, so this is the Flutter web bundle; main.mjs detects it by
+    // Pre-built static frontend. `npm run build:desktop` builds the React app
+    // (`build/`), which is the full product UI. `npm run build:desktop:flutter`
+    // packages the Flutter port instead; main.mjs tells them apart by
     // `flutter_bootstrap.js` and passes the backend origin in the URL.
-    { from: "../flutter/build/web", to: "build" },
+    {
+      from:
+        process.env.FREEHANDS_UI?.trim().toLowerCase() === "flutter"
+          ? "../flutter/build/web"
+          : "../build",
+      to: "build",
+    },
     // Custom Python tools (canvas_ui_tool.py). dev-safe.mjs sets
     // OH_EXTRA_PYTHON_PATH to this directory so the agent-server can import
     // canvas_ui_tool at runtime. The path is computed as ../tools relative to

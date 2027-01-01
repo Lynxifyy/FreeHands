@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { isFlutterBundle, resolveStaticUiDir } from "../../scripts/ui-dir.mjs";
+import {
+  isFlutterBundle,
+  resolveStaticUiDir,
+  wantsFlutterUi,
+} from "../../scripts/ui-dir.mjs";
 
 function makeProject() {
   return mkdtempSync(join(tmpdir(), "freehands-ui-dir-"));
@@ -25,19 +29,34 @@ function buildReact(root: string) {
 
 describe("resolveStaticUiDir", () => {
   const originalOverride = process.env.FREEHANDS_UI_DIR;
+  const originalUi = process.env.FREEHANDS_UI;
 
   afterEach(() => {
-    if (originalOverride === undefined) {
-      delete process.env.FREEHANDS_UI_DIR;
-    } else {
-      process.env.FREEHANDS_UI_DIR = originalOverride;
+    for (const [key, value] of [
+      ["FREEHANDS_UI_DIR", originalOverride],
+      ["FREEHANDS_UI", originalUi],
+    ] as const) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
   });
 
-  it("serves the Flutter build when it exists", () => {
+  it("keeps the full React app as the default even when Flutter was built", () => {
+    const root = makeProject();
+    const reactDir = buildReact(root);
+    buildFlutter(root);
+
+    expect(resolveStaticUiDir(root)).toBe(reactDir);
+  });
+
+  it("serves the Flutter build when FREEHANDS_UI asks for it", () => {
     const root = makeProject();
     buildReact(root);
     const flutterDir = buildFlutter(root);
+    process.env.FREEHANDS_UI = "flutter";
 
     expect(isFlutterBundle(flutterDir)).toBe(true);
     expect(resolveStaticUiDir(root)).toBe(flutterDir);
@@ -46,16 +65,16 @@ describe("resolveStaticUiDir", () => {
   it("falls back to the React build when Flutter was never built", () => {
     const root = makeProject();
     const reactDir = buildReact(root);
+    process.env.FREEHANDS_UI = "flutter";
 
     expect(resolveStaticUiDir(root)).toBe(reactDir);
   });
 
-  it("ignores the Flutter build when the caller asks for the packaged layout", () => {
-    const root = makeProject();
-    buildFlutter(root);
-    const reactDir = buildReact(root);
-
-    expect(resolveStaticUiDir(root, { allowFlutter: false })).toBe(reactDir);
+  it("only treats an explicit flutter request as opting in", () => {
+    expect(wantsFlutterUi({ FREEHANDS_UI: "flutter" })).toBe(true);
+    expect(wantsFlutterUi({ FREEHANDS_UI: " Flutter " })).toBe(true);
+    expect(wantsFlutterUi({ FREEHANDS_UI: "" })).toBe(false);
+    expect(wantsFlutterUi({})).toBe(false);
   });
 
   it("honours FREEHANDS_UI_DIR over any built bundle", () => {

@@ -51,12 +51,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
       - name: Build Windows installer
         env:
           # Production analytics key only for release builds (same split as
@@ -68,6 +62,12 @@ jobs:
           # doesn't hit the unauthenticated per-IP rate limit on shared runners.
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run build:desktop
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
       - name: Verify installer output
         shell: bash

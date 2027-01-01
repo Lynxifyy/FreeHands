@@ -83,9 +83,13 @@ const scriptsDir = join(projectRoot, "scripts");
 const packagedBuildDir = join(projectRoot, "build");
 const flutterBuildDir = join(projectRoot, "flutter", "build", "web");
 const uiDirOverride = process.env.FREEHANDS_UI_DIR?.trim();
+const wantsFlutterUi =
+  process.env.FREEHANDS_UI?.trim().toLowerCase() === "flutter";
 const buildDir = uiDirOverride
   ? resolve(uiDirOverride)
-  : !app.isPackaged && existsSync(join(flutterBuildDir, "flutter_bootstrap.js"))
+  : !app.isPackaged &&
+      wantsFlutterUi &&
+      existsSync(join(flutterBuildDir, "flutter_bootstrap.js"))
     ? flutterBuildDir
     : packagedBuildDir;
 
